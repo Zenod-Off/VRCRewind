@@ -722,11 +722,29 @@
       } catch (_) {}
     }
 
+    let _timerCfgStatus = null;
+
+    function _afficherStatusBarre(texte, autoClearMs = 0) {
+      if (_timerCfgStatus !== null) {
+        clearTimeout(_timerCfgStatus);
+        _timerCfgStatus = null;
+      }
+      const statusEl = document.getElementById('cfgStatus');
+      if (!statusEl) return;
+      statusEl.textContent = texte || '';
+      if (texte && autoClearMs > 0) {
+        _timerCfgStatus = setTimeout(() => {
+          _timerCfgStatus = null;
+          const el = document.getElementById('cfgStatus');
+          if (el) el.textContent = '';
+        }, autoClearMs);
+      }
+    }
+
     async function analyserLogsLocaux() {
       const btn = document.getElementById('scanLogsBtn');
-      const statusEl = document.getElementById('cfgStatus');
       if (btn) btn.disabled = true;
-      if (statusEl) statusEl.textContent = I18N.scan_logs_running;
+      _afficherStatusBarre(I18N.scan_logs_running);
       let doitRecharger = false;
       try {
         const res = await fetch('/api/logs/scan', {
@@ -761,15 +779,17 @@
           msg = I18N.scan_logs_none_found;
         }
 
-        if (statusEl) statusEl.textContent = msg;
         if (doitRecharger) {
+          _afficherStatusBarre(msg);
           try {
             sessionStorage.setItem('vrcrewind_flash_status', msg);
           } catch (_) {}
           setTimeout(() => _rechargerDashboard(), 250);
+        } else {
+          _afficherStatusBarre(msg, 5000);
         }
       } catch (err) {
-        if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
+        _afficherStatusBarre('Erreur (' + err.message + ')', 5000);
       } finally {
         if (btn && !doitRecharger) btn.disabled = false;
       }
@@ -780,8 +800,7 @@
         const msg = sessionStorage.getItem('vrcrewind_flash_status');
         if (msg) {
           sessionStorage.removeItem('vrcrewind_flash_status');
-          const statusEl = document.getElementById('cfgStatus');
-          if (statusEl) statusEl.textContent = msg;
+          _afficherStatusBarre(msg, 5000);
         }
       } catch (_) {}
     }
@@ -800,7 +819,6 @@
     }
 
     async function appliquerConfig() {
-      const statusEl = document.getElementById('cfgStatus');
       const topNVal = parseInt(document.getElementById('cfgTopN').value, 10);
       const payload = {
         langue: document.getElementById('cfgLangue').value,
@@ -817,10 +835,10 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
-        statusEl.textContent = '';
+        _afficherStatusBarre('');
         _rechargerDashboard();
       } catch (err) {
-        statusEl.textContent = 'Erreur (' + err.message + ')';
+        _afficherStatusBarre('Erreur (' + err.message + ')');
       }
     }
 
@@ -831,7 +849,6 @@
     }
 
     async function basculerAmi(btn) {
-      const statusEl = document.getElementById('cfgStatus');
       const userId = btn.dataset.userId || '';
       const username = btn.dataset.username || '';
       if (!userId) return;
@@ -855,14 +872,14 @@
           }
         });
         majCompteurAmis(data.total_amis);
-        statusEl.textContent = (actif ? I18N.fav_added_status : I18N.fav_removed_status)
-          .replace('{n}', String(data.total_amis));
+        _afficherStatusBarre((actif ? I18N.fav_added_status : I18N.fav_removed_status)
+          .replace('{n}', String(data.total_amis)));
         const chkAmis = document.getElementById('cfgAmisUniquement');
         if (chkAmis && chkAmis.checked) {
           setTimeout(() => _rechargerDashboard(), 200);
         }
       } catch (err) {
-        statusEl.textContent = 'Erreur (' + err.message + ')';
+        _afficherStatusBarre('Erreur (' + err.message + ')');
       } finally {
         btn.disabled = false;
       }
@@ -877,8 +894,7 @@
     }
 
     async function importerVrcx() {
-      const statusEl = document.getElementById('cfgStatus');
-      statusEl.textContent = I18N.vrcx_importing;
+      _afficherStatusBarre(I18N.vrcx_importing);
       _majStatusAmisModal(I18N.vrcx_importing, '');
       try {
         const res = await fetch('/api/amis/import-vrcx', {
@@ -889,7 +905,7 @@
         });
         const data = await res.json();
         if (res.status === 404 && data.code === 'vrcx_not_found') {
-          statusEl.textContent = I18N.vrcx_not_found_status;
+          _afficherStatusBarre(I18N.vrcx_not_found_status);
           _majStatusAmisModal(I18N.vrcx_not_found_status, 'err');
           ouvrirSelecteurSqlite();
           return;
@@ -899,12 +915,12 @@
         const msg = I18N.vrcx_imported_status
           .replace('{ajoutes}', String(data.ajoutes))
           .replace('{total}', String(data.total_amis));
-        statusEl.textContent = msg;
+        _afficherStatusBarre(msg);
         _majStatusAmisModal(msg, 'ok');
         setTimeout(() => _rechargerDashboard(), 350);
       } catch (err) {
         const msgErr = 'Erreur (' + err.message + ')';
-        statusEl.textContent = msgErr;
+        _afficherStatusBarre(msgErr);
         _majStatusAmisModal(msgErr, 'err');
       }
     }
@@ -912,8 +928,7 @@
     async function importerFichierSqlite(input) {
       const file = input && input.files ? input.files[0] : null;
       if (!file) return;
-      const statusEl = document.getElementById('cfgStatus');
-      statusEl.textContent = I18N.vrcx_importing;
+      _afficherStatusBarre(I18N.vrcx_importing);
       _majStatusAmisModal(I18N.vrcx_importing, '');
       try {
         const res = await fetch('/api/amis/import-vrcx', {
@@ -928,12 +943,12 @@
         const msg = I18N.vrcx_imported_status
           .replace('{ajoutes}', String(data.ajoutes))
           .replace('{total}', String(data.total_amis));
-        statusEl.textContent = msg;
+        _afficherStatusBarre(msg);
         _majStatusAmisModal(msg, 'ok');
         setTimeout(() => _rechargerDashboard(), 350);
       } catch (err) {
         const msgErr = 'Erreur (' + err.message + ')';
-        statusEl.textContent = msgErr;
+        _afficherStatusBarre(msgErr);
         _majStatusAmisModal(msgErr, 'err');
       } finally {
         input.value = '';
@@ -990,7 +1005,6 @@
     async function soumettreSyncVrchat(ev) {
       ev.preventDefault();
       const submitBtn = document.getElementById('vrcSubmitBtn');
-      const statusBar = document.getElementById('cfgStatus');
       submitBtn.disabled = true;
       _majStatusModal(I18N.vrc_syncing, '');
 
@@ -1058,7 +1072,7 @@
           .replace('{ajoutes}', String(data.ajoutes))
           .replace('{total}', String(data.total_amis));
         _majStatusModal(msgOk, 'ok');
-        if (statusBar) statusBar.textContent = msgOk;
+        _afficherStatusBarre(msgOk);
         setTimeout(() => {
           _resetChampsModal();
           document.getElementById('vrcSyncModal').classList.add('hidden');
@@ -1110,7 +1124,6 @@
 
     async function basculerSteamvrAutolaunch() {
       const btn = document.getElementById('steamvrBtn');
-      const statusEl = document.getElementById('cfgStatus');
       if (!btn) return;
       btn.disabled = true;
       const action = (etatSteamvrActuel && etatSteamvrActuel.chemin_deplace) ? 'register' : 'toggle';
@@ -1124,11 +1137,9 @@
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
         _majBoutonSteamvr(data.statut);
-        if (statusEl) {
-          statusEl.textContent = data.statut.actif ? I18N.steamvr_status_on : I18N.steamvr_status_off;
-        }
+        _afficherStatusBarre(data.statut.actif ? I18N.steamvr_status_on : I18N.steamvr_status_off);
       } catch (err) {
-        if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
+        _afficherStatusBarre('Erreur (' + err.message + ')');
         if (etatSteamvrActuel) _majBoutonSteamvr(etatSteamvrActuel);
       }
     }
