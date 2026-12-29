@@ -44,7 +44,7 @@ def _extraire_message_erreur_http(corps_brut, code_http):
                 return err.strip()
             if data.get("message"):
                 return str(data["message"])
-    except Exception:
+    except (json.JSONDecodeError, ValueError, TypeError):
         pass
     return f"Erreur API VRChat (HTTP {code_http})"
 
@@ -86,7 +86,7 @@ class SessionVRChat:
             corps = b""
             try:
                 corps = err.read() or b""
-            except Exception:
+            except OSError:
                 pass
             msg = _extraire_message_erreur_http(corps, err.code)
             if err.code == 401:
@@ -215,12 +215,12 @@ class SessionVRChat:
         self._fermee = True
         try:
             self._requete_json("PUT", "/logout")
-        except Exception:
+        except (ErreurVRChatAPI, OSError):
             pass
         finally:
             try:
                 self._cookie_jar.clear()
-            except Exception:
+            except KeyError:
                 pass
 
 
@@ -256,6 +256,7 @@ class GestionnaireSessions2FA:
     def demarrer_sync(self, username, password):
         self.purger_expirees()
         session = self._fabrique_session()
+        conservee_2fa = False
         try:
             etat = session.authentifier(username, password)
             if etat["requires_2fa"]:
@@ -267,23 +268,21 @@ class GestionnaireSessions2FA:
                         "cree_a": time.monotonic(),
                         "essais": 0,
                     }
+                conservee_2fa = True
                 return {
                     "requires_2fa": True,
                     "session_token": token,
                     "methods": etat["methods"],
                 }
 
-            try:
-                amis = session.recuperer_amis()
-                return {
-                    "requires_2fa": False,
-                    "amis": amis,
-                }
-            finally:
+            amis = session.recuperer_amis()
+            return {
+                "requires_2fa": False,
+                "amis": amis,
+            }
+        finally:
+            if not conservee_2fa:
                 session.deconnecter()
-        except Exception:
-            session.deconnecter()
-            raise
 
     def completer_2fa(self, session_token, code, method="totp"):
         self.purger_expirees()

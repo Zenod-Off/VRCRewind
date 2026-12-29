@@ -5,6 +5,7 @@ noms_*.json
 tags_avatars.json
 historique_*.json
 vrcrewind.vrmanifest
+*.lock
 rewind_rapport.html
 rewind_interactif.html
 *.txt

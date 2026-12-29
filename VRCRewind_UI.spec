@@ -25,7 +25,7 @@ a = Analysis(
     ['serveur_ui.py'],
     pathex=[],
     binaries=webview_binaries,
-    datas=webview_datas,
+    datas=webview_datas + [('templates', 'templates')],
     hiddenimports=webview_hiddenimports,
     hookspath=[],
     hooksconfig={},

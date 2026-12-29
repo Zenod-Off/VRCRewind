@@ -3,41 +3,63 @@ import sys
 import json
 import html
 import re
+import urllib.error
 import urllib.request
 from datetime import datetime, date
 from collections import Counter
 from urllib.parse import quote
+
+from storage import (
+    DOSSIER_SCRIPT,
+    DOSSIER_RESSOURCES,
+    FICHIER_CONFIG,
+    FICHIER_LANGUES,
+    FICHIER_AVATARS,
+    FICHIER_MONDES,
+    FICHIER_JOUEURS,
+    FICHIER_INTERACTIONS,
+    FICHIER_NOMS,
+    FICHIER_NOMS_MONDES,
+    FICHIER_NOMS_JOUEURS,
+    FICHIER_NOMS_AMIS,
+    FICHIER_HISTORIQUE_PSEUDOS,
+    FICHIER_TAGS,
+    FICHIER_RAPPORT_TXT,
+    FICHIER_RAPPORT_HTML,
+    FICHIER_REWIND_INTERACTIF,
+    charger_json,
+    sauvegarder_json,
+    ecrire_texte_atomique,
+)
 
 APP_VERSION = "1.0.0"
 GITHUB_REPO = "Zenod-Off/VRCRewind"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_USER_AGENT = f"VRCRewind/{APP_VERSION} (https://github.com/{GITHUB_REPO})"
 
-if getattr(sys, "frozen", False):
-    DOSSIER_SCRIPT = os.path.dirname(sys.executable)
-else:
-    DOSSIER_SCRIPT = os.path.dirname(os.path.abspath(__file__))
-
-FICHIER_CONFIG = os.path.join(DOSSIER_SCRIPT, "config.json")
-FICHIER_LANGUES = os.path.join(DOSSIER_SCRIPT, "langues.json")
-FICHIER_AVATARS = os.path.join(DOSSIER_SCRIPT, "historique_avatars.json")
-FICHIER_MONDES = os.path.join(DOSSIER_SCRIPT, "historique_mondes.json")
-FICHIER_JOUEURS = os.path.join(DOSSIER_SCRIPT, "historique_joueurs.json")
-FICHIER_NOMS = os.path.join(DOSSIER_SCRIPT, "noms_avatars.json")
-FICHIER_NOMS_MONDES = os.path.join(DOSSIER_SCRIPT, "noms_mondes.json")
-FICHIER_NOMS_JOUEURS = os.path.join(DOSSIER_SCRIPT, "noms_joueurs.json")
-FICHIER_NOMS_AMIS = os.path.join(DOSSIER_SCRIPT, "noms_amis.json")
-FICHIER_HISTORIQUE_PSEUDOS = os.path.join(DOSSIER_SCRIPT, "historique_pseudos.json")
-FICHIER_TAGS = os.path.join(DOSSIER_SCRIPT, "tags_avatars.json")
-FICHIER_RAPPORT_TXT = os.path.join(DOSSIER_SCRIPT, "rewind_rapport.txt")
-FICHIER_RAPPORT_HTML = os.path.join(DOSSIER_SCRIPT, "rewind_rapport.html")
-FICHIER_REWIND_INTERACTIF = os.path.join(DOSSIER_SCRIPT, "rewind_interactif.html")
-FICHIER_INTERACTIONS = os.path.join(DOSSIER_SCRIPT, "historique_interactions.json")
-
 FORMAT_DATE = "%Y.%m.%d %H:%M:%S"
 ECART_MAX_SEC = 86400
-
 FILTRE_TAG = None
+_RE_TEMPLATE_TOKEN = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
+
+
+def _norm_str(val):
+    return str(val).strip() if val is not None else ""
+
+
+def _charger_template(nom):
+    chemin = os.path.join(DOSSIER_RESSOURCES, "templates", nom)
+    with open(chemin, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def _rendre_template(nom, contexte):
+    contenu = _charger_template(nom)
+    return _RE_TEMPLATE_TOKEN.sub(lambda m: str(contexte[m.group(1)]), contenu)
+
+
+def _json_pour_script(donnees):
+    return json.dumps(donnees, ensure_ascii=False).replace("</", "<\\/")
 
 LANGUES_DEFAUT = {
     "fr": {
@@ -573,18 +595,6 @@ LANGUES_DEFAUT = {
 }
 
 
-def charger_json(chemin, valeur_par_defaut):
-    if not os.path.exists(chemin):
-        return valeur_par_defaut
-    with open(chemin, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def sauvegarder_json(chemin, donnees):
-    with open(chemin, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, indent=2, ensure_ascii=False)
-
-
 ANCIENNES_VALEURS_LANGUES = {
     "fr": {
         "kpi_avatars_val": "{uniques} uniques / {chgts} chgts",
@@ -800,7 +810,7 @@ def verifier_mise_a_jour_github(version_actuelle=APP_VERSION, timeout=3.0, opene
         with fn_open(req, timeout=float(timeout)) as resp:
             brut = resp.read()
         data = json.loads(brut.decode("utf-8", errors="replace")) if brut else {}
-    except Exception:
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
         return resultat_defaut
 
     if not isinstance(data, dict):
@@ -1018,14 +1028,18 @@ def filtrer_periode(historique, periode):
 
 
 def calculer_durees_consecutives(historique, cle_id):
+    evenements = []
+    for idx, ev in enumerate(historique):
+        dt = parser_date(ev.get("timestamp"))
+        entite = ev.get(cle_id)
+        if dt is not None and entite is not None:
+            evenements.append((dt, idx, entite))
+    evenements.sort(key=lambda item: (item[0], item[1]))
     durees = Counter()
-    for i in range(len(historique) - 1):
-        t1 = parser_date(historique[i].get("timestamp"))
-        t2 = parser_date(historique[i + 1].get("timestamp"))
-        if t1 and t2:
-            ecart = (t2 - t1).total_seconds()
-            if 0 <= ecart <= ECART_MAX_SEC:
-                durees[historique[i][cle_id]] += ecart
+    for i in range(len(evenements) - 1):
+        ecart = (evenements[i + 1][0] - evenements[i][0]).total_seconds()
+        if 0 <= ecart <= ECART_MAX_SEC:
+            durees[evenements[i][2]] += ecart
     return durees
 
 
@@ -1688,92 +1702,7 @@ def generer_barres_html(items, catalogue, langue, couleur_classe="c-purple", aff
 
 
 def generer_variables_theme_css():
-    """Palette partagée sombre Y2K Chrome / Réfraction optique inversée."""
-    return """    :root {
-      --bg: #080a0e;
-      --bg-top: #10141d;
-      --bg-glow-cool: rgba(155, 196, 255, 0.06);
-      --bg-glow-warm: rgba(242, 196, 141, 0.05);
-      --panel: #10131a;
-      --panel-top: #131720;
-      --panel-deep: #0c0e14;
-      --card: #10131a;
-      --surface-2: #151923;
-      --surface-3: #1c212e;
-      --card-border: #232836;
-      --border: #232836;
-      --border-strong: #394256;
-      --border-dotted: #3c4558;
-      --text: #f3f5fa;
-      --text-soft: #cfd6e4;
-      --muted: #949eb3;
-      --subtle: #7c8599;
-      --chrome: #e6ecf8;
-      --accent: #9bc4ff;
-      --accent-soft: rgba(155, 196, 255, 0.12);
-      --accent-border: rgba(155, 196, 255, 0.34);
-      --accent-pill-text: #d7e6ff;
-      --prism-ice: #9bc4ff;
-      --prism-amber: #f2c48d;
-      --prism-angle: 132deg;
-      --prism-rim: linear-gradient(
-        var(--prism-angle),
-        rgba(244, 247, 255, 0.92) 0%,
-        rgba(155, 196, 255, 0.72) 24%,
-        rgba(190, 202, 224, 0.22) 50%,
-        rgba(242, 196, 141, 0.78) 76%,
-        rgba(232, 238, 248, 0.88) 100%
-      );
-      --lens-sheen-bg:
-        radial-gradient(110% 55% at 18% -12%, rgba(236, 243, 255, 0.08) 0%, rgba(155, 196, 255, 0.024) 44%, transparent 72%),
-        radial-gradient(82% 46% at 88% 114%, rgba(242, 196, 141, 0.055) 0%, transparent 66%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0) 2px);
-      --track-bg: #181c26;
-      --meter-fill: #5d677c;
-      --bar-primary: linear-gradient(90deg, #6b7a96 0%, #aec4eb 56%, #eef3fc 88%, #f2c48d 100%);
-      --bar-secondary: linear-gradient(90deg, #5d677a 0%, #aeb7c8 100%);
-      --step-done: #4a5366;
-      --step-active: linear-gradient(90deg, #9bc4ff, #e6ecf8, #f2c48d);
-      --btn-primary-bg: linear-gradient(180deg, #f4f7fc 0%, #cfd8e8 100%);
-      --btn-primary-bg-hover: linear-gradient(180deg, #ffffff 0%, #dde5f3 100%);
-      --btn-primary-border: rgba(244, 247, 252, 0.65);
-      --btn-primary-text: #090b10;
-      --btn-sec-bg: linear-gradient(180deg, #1a1f2b 0%, #141822 100%);
-      --btn-sec-bg-hover: linear-gradient(180deg, #212736 0%, #191e2b 100%);
-      --btn-sec-text: #cfd6e4;
-      --btn-sec-hover-text: #f3f5fa;
-      --modal-backdrop: rgba(6, 7, 10, 0.82);
-      --status-err: #fca5a5;
-      --status-ok: #86efac;
-      --link-hover: #e6ecf8;
-      --link-hover-underline: #f2c48d;
-      --option-bg: #0d1017;
-    }
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: rgba(148, 158, 179, 0.28) transparent;
-    }
-    *::-webkit-scrollbar {
-      width: 7px;
-      height: 7px;
-    }
-    *::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    *::-webkit-scrollbar-thumb {
-      background: rgba(148, 158, 179, 0.24);
-      border-radius: 999px;
-      border: 1px solid transparent;
-      background-clip: padding-box;
-    }
-    *::-webkit-scrollbar-thumb:hover {
-      background: rgba(155, 196, 255, 0.44);
-      border-color: rgba(242, 196, 141, 0.30);
-    }
-    *::-webkit-scrollbar-corner {
-      background: transparent;
-    }"""
-
+    return _charger_template("theme.css").rstrip("\n")
 
 def _construire_carte_kpi(label, chiffre, sous_ligne, ratio_txt, pct_jauge, accent=False):
     pct = max(0, min(100, int(pct_jauge)))
@@ -1935,662 +1864,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
     val_top_n = config.get("top_n", 5)
     top_n_actuel = int(val_top_n) if isinstance(val_top_n, (int, float)) and not isinstance(val_top_n, bool) and int(val_top_n) > 0 else 5
 
-    return f"""<!DOCTYPE html>
-<html lang="{html.escape(langue)}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="vrcrewind.ico">
-  <title>VRCRewind — {html.escape(titre_periode)}</title>
-  <style>
-{generer_variables_theme_css()}
-    * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background:
-        radial-gradient(65% 38% at 18% 0%, var(--bg-glow-cool), transparent 65%),
-        radial-gradient(55% 34% at 86% 100%, var(--bg-glow-warm), transparent 65%),
-        linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 340px);
-      background-color: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 26px 18px 56px;
-      -webkit-font-smoothing: antialiased;
-    }}
-    .container {{ max-width: 980px; margin: 0 auto; }}
-    header {{
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 12px;
-      margin-bottom: 18px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--card-border);
-    }}
-    .brand h1 {{ margin: 0; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); }}
-    .brand p {{ margin: 3px 0 0; color: var(--muted); font-size: 0.85rem; }}
-    .header-right {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
-    .badge-periode {{
-      background: var(--surface-2);
-      border: 1px solid var(--card-border);
-      color: var(--text-soft);
-      padding: 6px 13px;
-      border-radius: 999px;
-      font-weight: 600;
-      font-size: 0.82rem;
-    }}
-    .btn-rewind {{
-      background: var(--btn-primary-bg);
-      color: var(--btn-primary-text);
-      text-decoration: none;
-      padding: 6px 15px;
-      border-radius: 999px;
-      font-weight: 700;
-      font-size: 0.82rem;
-      border: 1px solid var(--btn-primary-border);
-    }}
-    .btn-rewind:hover {{
-      background: var(--btn-primary-bg-hover);
-      color: var(--btn-primary-text);
-      border-color: var(--btn-primary-border);
-    }}
-    .badge-update {{
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--accent-pill-text);
-      text-decoration: none;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-weight: 600;
-      font-size: 0.8rem;
-    }}
-    .badge-update:hover {{ border-color: var(--accent); color: var(--text); }}
-    .btn-help {{
-      width: 30px;
-      height: 30px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--surface-2);
-      border: 1px solid var(--card-border);
-      color: var(--muted);
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      cursor: pointer;
-      padding: 0;
-    }}
-    .btn-help:hover {{
-      color: var(--text);
-      border-color: var(--border-strong);
-      background: var(--btn-sec-bg-hover);
-    }}
-    .cfg-bar {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px 12px;
-      align-items: center;
-      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 11px 14px;
-      margin-bottom: 16px;
-      font-size: 0.84rem;
-      color: var(--text-soft);
-    }}
-    .cfg-bar label {{ display: inline-flex; align-items: center; gap: 6px; }}
-    .cfg-bar select, .cfg-bar input[type="text"], .cfg-bar input[type="number"] {{
-      background: var(--surface-2);
-      border: 1px solid var(--card-border);
-      color: var(--text);
-      border-radius: 999px;
-      padding: 5px 10px;
-      font-size: 0.82rem;
-      font-variant-numeric: tabular-nums;
-    }}
-    .cfg-bar input[type="checkbox"] {{ accent-color: var(--accent); cursor: pointer; }}
-    .cfg-bar button {{
-      background: var(--btn-primary-bg);
-      border: 1px solid var(--btn-primary-border);
-      color: var(--btn-primary-text);
-      border-radius: 999px;
-      padding: 6px 14px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      cursor: pointer;
-    }}
-    .cfg-bar button:hover:not(:disabled) {{
-      background: var(--btn-primary-bg-hover);
-      color: var(--btn-primary-text);
-    }}
-    .cfg-bar button.btn-secondary, .empty-friends-actions button.btn-secondary {{
-      background: var(--btn-sec-bg);
-      border: 1px solid var(--card-border);
-      color: var(--btn-sec-text);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }}
-    .cfg-bar button.btn-secondary:hover:not(:disabled), .empty-friends-actions button.btn-secondary:hover:not(:disabled) {{
-      background: var(--btn-sec-bg-hover);
-      border-color: var(--border-strong);
-      color: var(--btn-sec-hover-text);
-    }}
-    .cfg-bar button.btn-subtle {{
-      background: transparent;
-      border: 1px solid var(--card-border);
-      color: var(--muted);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
-    }}
-    .cfg-bar button.btn-subtle:hover:not(:disabled) {{
-      color: var(--text);
-      border-color: var(--border-strong);
-      background: var(--surface-2);
-    }}
-    .cfg-bar button:disabled {{
-      opacity: 0.52;
-      cursor: default;
-    }}
-    .friends-badge {{
-      color: var(--text-soft);
-      background: var(--surface-2);
-      border: 1px solid var(--card-border);
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }}
-    .cfg-status {{ color: var(--muted); margin-left: auto; font-size: 0.8rem; }}
-    .kpis {{
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
-    }}
-    @media (max-width: 780px) {{
-      .kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
-    }}
-    @media (max-width: 460px) {{
-      .kpis {{ grid-template-columns: 1fr; }}
-    }}
-    .kpi {{
-      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 14px 16px 13px;
-      text-align: left;
-      min-width: 0;
-    }}
-    .kpi-head {{
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-    }}
-    .kpi-label {{
-      color: var(--muted);
-      font-size: 0.74rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }}
-    .kpi-ratio {{
-      color: var(--subtle);
-      font-size: 0.74rem;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }}
-    .kpi-num {{
-      display: block;
-      font-size: 1.72rem;
-      font-weight: 700;
-      line-height: 1.1;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-    }}
-    .kpi-sub {{
-      margin: 5px 0 11px;
-      color: var(--muted);
-      font-size: 0.82rem;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }}
-    .kpi-meter {{
-      height: 3px;
-      background: var(--track-bg);
-      border-radius: 999px;
-      overflow: hidden;
-    }}
-    .kpi-meter-fill {{
-      height: 100%;
-      background: var(--meter-fill);
-      border-radius: 999px;
-    }}
-    .kpi-meter-fill.is-accent {{ background: var(--step-active); }}
-    .tabs {{ display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }}
-    .tab {{
-      background: var(--card);
-      border: 1px solid var(--card-border);
-      color: var(--muted);
-      padding: 7px 14px;
-      border-radius: 999px;
-      cursor: pointer;
-      font-size: 0.84rem;
-      font-weight: 600;
-    }}
-    .tab:hover {{ color: var(--text); border-color: var(--border-strong); }}
-    .tab.active {{ background: var(--accent-soft); border-color: var(--accent-border); color: var(--text); }}
-    .card {{
-      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 18px 20px;
-      margin-bottom: 14px;
-    }}
-    .card h2 {{
-      margin: 0 0 14px;
-      font-size: 1.05rem;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      color: var(--text);
-    }}
-    .card h3 {{
-      margin: 0 0 11px;
-      font-size: 0.76rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }}
-    .two-cols {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }}
-    .bar-row {{ margin-bottom: 11px; }}
-    .bar-row:last-child {{ margin-bottom: 0; }}
-    .bar-head {{ display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-bottom: 5px; }}
-    .rank {{ color: var(--subtle); font-weight: 700; min-width: 22px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }}
-    .name {{ flex: 1; font-weight: 500; word-break: break-word; color: var(--text); }}
-    .avatar-link, .entity-link {{ color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border-dotted); }}
-    .avatar-link:hover, .entity-link:hover {{ color: var(--link-hover); border-bottom-color: var(--link-hover-underline); }}
-    .aka {{ color: var(--muted); font-size: 0.78rem; font-weight: 400; margin-left: 4px; }}
-    .fav-btn {{
-      background: transparent;
-      border: none;
-      color: var(--subtle);
-      cursor: pointer;
-      font-size: 0.96rem;
-      line-height: 1;
-      padding: 0 2px;
-    }}
-    .fav-btn:hover {{ color: var(--text); }}
-    .fav-btn.active {{ color: var(--prism-amber); }}
-    .empty-friends-box {{
-      background: var(--surface-2);
-      border: 1px solid var(--border-strong);
-      border-radius: 14px;
-      padding: 14px 16px;
-    }}
-    .empty-friends-title {{ margin: 0 0 6px; font-weight: 600; color: var(--text); }}
-    .empty-friends-box .muted {{ margin: 0 0 12px; font-size: 0.86rem; }}
-    .empty-friends-actions {{ display: flex; flex-wrap: wrap; gap: 8px; }}
-    .val {{ color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.84rem; white-space: nowrap; }}
-    .bar-track {{ height: 6px; background: var(--track-bg); border-radius: 999px; overflow: hidden; }}
-    .bar-fill {{ height: 100%; border-radius: 999px; }}
-    .c-purple, .c-green, .c-amber, .c-rose {{ background: var(--bar-primary); }}
-    .c-cyan {{ background: var(--bar-secondary); }}
-    .tag {{
-      display: inline-block;
-      background: var(--surface-2);
-      border: 1px solid var(--card-border);
-      color: var(--muted);
-      border-radius: 999px;
-      padding: 1px 7px;
-      font-size: 0.74rem;
-      margin-left: 4px;
-    }}
-    .muted {{ color: var(--muted); }}
-    .hidden {{ display: none; }}
-    .modal-backdrop {{
-      position: fixed;
-      inset: 0;
-      background: var(--modal-backdrop);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
-      z-index: 999;
-    }}
-    .modal-backdrop.hidden {{ display: none; }}
-    .modal-card {{
-      width: 100%;
-      max-width: 440px;
-      max-height: calc(100vh - 36px);
-      overflow-y: auto;
-      background: var(--card);
-      border: 1px solid var(--border-strong);
-      border-radius: 18px;
-      padding: 20px 22px;
-    }}
-    .modal-card h3 {{
-      margin: 0 0 10px;
-      font-size: 1.04rem;
-      color: var(--text);
-      text-transform: none;
-      letter-spacing: -0.01em;
-    }}
-    .modal-warn {{
-      margin: 0 0 14px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: var(--surface-2);
-      border: 1px solid var(--border-strong);
-      color: var(--text-soft);
-      font-size: 0.82rem;
-      line-height: 1.45;
-    }}
-    .modal-field {{ margin-bottom: 12px; }}
-    .modal-field label {{
-      display: block;
-      margin-bottom: 5px;
-      font-size: 0.82rem;
-      color: var(--text-soft);
-    }}
-    .modal-field input, .modal-field select {{
-      width: 100%;
-      background: var(--surface-2);
-      border: 1px solid var(--card-border);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 8px 11px;
-      font-size: 0.88rem;
-    }}
-    .modal-status {{
-      min-height: 1.2em;
-      margin: 8px 0 12px;
-      font-size: 0.83rem;
-      color: var(--muted);
-    }}
-    .modal-status.err {{ color: var(--status-err); }}
-    .modal-status.ok {{ color: var(--status-ok); }}
-    .modal-actions {{
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-      margin-top: 8px;
-    }}
-    .modal-actions button {{
-      border-radius: 999px;
-      padding: 7px 14px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-    }}
-    .modal-actions .btn-primary {{
-      background: var(--btn-primary-bg);
-      border: 1px solid var(--btn-primary-border);
-      color: var(--btn-primary-text);
-      font-weight: 700;
-    }}
-    .modal-actions .btn-primary:hover:not(:disabled) {{
-      background: var(--btn-primary-bg-hover);
-      color: var(--btn-primary-text);
-    }}
-    .modal-actions .btn-cancel {{
-      background: var(--btn-sec-bg);
-      border: 1px solid var(--card-border);
-      color: var(--btn-sec-text);
-    }}
-    .modal-actions .btn-cancel:hover:not(:disabled) {{
-      background: var(--btn-sec-bg-hover);
-      border-color: var(--border-strong);
-      color: var(--btn-sec-hover-text);
-    }}
-    .modal-card.modal-wide {{ max-width: 520px; }}
-    .modal-head {{
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
-    }}
-    .modal-head h3 {{ margin: 0; }}
-    .friends-option {{
-      background: var(--option-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 14px;
-      padding: 12px 14px;
-      margin-bottom: 10px;
-    }}
-    .friends-option h4 {{
-      margin: 0 0 4px;
-      font-size: 0.92rem;
-      color: var(--text);
-    }}
-    .friends-option p {{
-      margin: 0 0 10px;
-      font-size: 0.82rem;
-      color: var(--muted);
-      line-height: 1.42;
-    }}
-    .friends-option p:last-child {{ margin-bottom: 0; }}
-    .friends-opt-actions {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }}
-    .friends-opt-actions button {{
-      background: var(--btn-sec-bg);
-      border: 1px solid var(--card-border);
-      color: var(--btn-sec-text);
-      border-radius: 999px;
-      padding: 6px 13px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }}
-    .friends-opt-actions button:hover:not(:disabled) {{
-      background: var(--btn-sec-bg-hover);
-      border-color: var(--border-strong);
-      color: var(--btn-sec-hover-text);
-    }}
-    .friends-opt-actions button.btn-primary {{
-      background: var(--btn-primary-bg);
-      border-color: var(--btn-primary-border);
-      color: var(--btn-primary-text);
-      font-weight: 700;
-    }}
-    .friends-opt-actions button.btn-primary:hover:not(:disabled) {{
-      background: var(--btn-primary-bg-hover);
-      color: var(--btn-primary-text);
-    }}
-    .friends-opt-actions button.btn-subtle {{
-      background: transparent;
-      border-color: var(--card-border);
-      color: var(--muted);
-      font-weight: 500;
-    }}
-    .friends-opt-actions button.btn-subtle:hover:not(:disabled) {{
-      color: var(--text);
-      border-color: var(--border-strong);
-      background: var(--surface-2);
-    }}
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <h1>VRCRewind</h1>
-        <p>{html.escape(tr(catalogue, langue, "generated_on", date=date_gen))}</p>
-      </div>
-      <div class="header-right">
-        <a id="updateBadge" class="badge-update hidden" href="#" target="_blank" rel="noopener noreferrer"></a>
-        <div class="badge-periode">{html.escape(tr(catalogue, langue, "period_badge", periode=titre_periode))}</div>
-        {bouton_rewind}
-        <button type="button" id="helpBtn" class="btn-help" title="{html.escape(tr(catalogue, langue, 'btn_help_title'), quote=True)}" aria-label="{html.escape(tr(catalogue, langue, 'btn_help_title'), quote=True)}" onclick="ouvrirModalAide()">?</button>
-      </div>
-    </header>
-
-    <div class="cfg-bar">
-      <label>{html.escape(tr(catalogue, langue, "cfg_lang_label"))}
-        <select id="cfgLangue">
-          <option value="fr" {"selected" if langue == "fr" else ""}>FR</option>
-          <option value="en" {"selected" if langue == "en" else ""}>EN</option>
-        </select>
-      </label>
-      <label>{html.escape(tr(catalogue, langue, "cfg_period_label"))}
-        <input id="cfgPeriode" type="text" value="{html.escape(periode_actuelle)}" placeholder="{html.escape(tr(catalogue, langue, 'cfg_period_placeholder'), quote=True)}" style="width:110px;">
-      </label>
-      <label>{html.escape(tr(catalogue, langue, "cfg_topn_label"))}
-        <input id="cfgTopN" type="number" min="1" step="1" value="{top_n_actuel}" style="width:68px;">
-      </label>
-      <label>
-        <input id="cfgAmisUniquement" type="checkbox" {"checked" if amis_uniquement_actuel else ""}> {html.escape(tr(catalogue, langue, "cfg_friends_only"))}
-      </label>
-      <button type="button" onclick="appliquerConfig()">{html.escape(tr(catalogue, langue, "cfg_apply"))}</button>
-      <button type="button" id="steamvrBtn" class="btn-secondary hidden" onclick="basculerSteamvrAutolaunch()"></button>
-      <button type="button" id="manageFriendsBtn" class="btn-secondary" onclick="ouvrirModalAmis()">{html.escape(tr(catalogue, langue, "btn_manage_friends", n=nb_amis))}</button>
-      <button type="button" id="scanLogsBtn" class="btn-subtle" title="{html.escape(tr(catalogue, langue, 'btn_scan_logs_title'), quote=True)}" onclick="analyserLogsLocaux()">{html.escape(tr(catalogue, langue, "btn_scan_logs"))}</button>
-      <input id="vrcxFileInput" type="file" accept=".sqlite3,.sqlite,.db" class="hidden" onchange="importerFichierSqlite(this)">
-      <span class="cfg-status" id="cfgStatus"></span>
-    </div>
-
-    <div class="kpis">
-{kpi_avatars_card}
-{kpi_mondes_card}
-{kpi_joueurs_card}
-{kpi_inter_card}
-    </div>
-
-    <div class="tabs">
-      <button class="tab active" onclick="filtrer('all', this)">{html.escape(tr(catalogue, langue, "tab_all"))}</button>
-      <button class="tab" onclick="filtrer('avatars', this)">{html.escape(tr(catalogue, langue, "tab_avatars"))}</button>
-      <button class="tab" onclick="filtrer('mondes', this)">{html.escape(tr(catalogue, langue, "tab_mondes"))}</button>
-      <button class="tab" onclick="filtrer('joueurs', this)">{html.escape(tr(catalogue, langue, "tab_joueurs"))}</button>
-      <button class="tab" onclick="filtrer('interactions', this)">{html.escape(tr(catalogue, langue, "tab_interactions"))}</button>
-    </div>
-
-    {''.join(sections)}
-  </div>
-
-  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" onclick="if (event.target === this) fermerModalAide()">
-    <div class="modal-card modal-wide">
-      <div class="modal-head">
-        <h3 id="helpModalTitle">{html.escape(tr(catalogue, langue, "help_modal_title"))}</h3>
-      </div>
-
-      <div class="friends-option">
-        <h4>{html.escape(tr(catalogue, langue, "help_manual_title"))}</h4>
-        <p>{html.escape(tr(catalogue, langue, "help_manual_desc"))}</p>
-      </div>
-
-      <div class="friends-option">
-        <h4>{html.escape(tr(catalogue, langue, "help_realtime_title"))}</h4>
-        <p>{html.escape(tr(catalogue, langue, "help_realtime_desc"))}</p>
-      </div>
-
-      <div class="friends-option">
-        <h4>{html.escape(tr(catalogue, langue, "help_filters_title"))}</h4>
-        <p>{html.escape(tr(catalogue, langue, "help_filters_desc"))}</p>
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" onclick="fermerModalAide()">{html.escape(tr(catalogue, langue, "btn_close"))}</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="friendsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="friendsModalTitle" onclick="if (event.target === this) fermerModalAmis()">
-    <div class="modal-card modal-wide">
-      <div class="modal-head">
-        <h3 id="friendsModalTitle">{html.escape(tr(catalogue, langue, "friends_modal_title"))}</h3>
-        <span class="friends-badge" id="friendsModalCount">{html.escape(tr(catalogue, langue, "friends_count_badge", n=nb_amis))}</span>
-      </div>
-
-      <div class="friends-option">
-        <h4>{html.escape(tr(catalogue, langue, "friends_opt_manual_title"))}</h4>
-        <p>{html.escape(tr(catalogue, langue, "friends_opt_manual_desc"))}</p>
-      </div>
-
-      <div class="friends-option">
-        <h4>{html.escape(tr(catalogue, langue, "friends_opt_vrcx_title"))}</h4>
-        <p>{html.escape(tr(catalogue, langue, "friends_opt_vrcx_desc"))}</p>
-        <div class="friends-opt-actions">
-          <button type="button" class="btn-primary" onclick="importerVrcx()">{html.escape(tr(catalogue, langue, "btn_import_vrcx"))}</button>
-          <button type="button" class="btn-subtle" title="{html.escape(tr(catalogue, langue, 'btn_pick_sqlite_title'), quote=True)}" onclick="ouvrirSelecteurSqlite()">{html.escape(tr(catalogue, langue, "btn_pick_sqlite_full"))}</button>
-        </div>
-      </div>
-
-      <div class="friends-option">
-        <h4>{html.escape(tr(catalogue, langue, "friends_opt_api_title"))}</h4>
-        <p>{html.escape(tr(catalogue, langue, "friends_opt_api_desc"))}</p>
-        <div class="friends-opt-actions">
-          <button type="button" onclick="ouvrirModalVrchatDepuisAmis()">{html.escape(tr(catalogue, langue, "btn_sync_vrchat"))}</button>
-        </div>
-      </div>
-
-      <div id="friendsModalStatus" class="modal-status"></div>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" onclick="fermerModalAmis()">{html.escape(tr(catalogue, langue, "btn_close"))}</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="vrcSyncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vrcModalTitle">
-    <div class="modal-card">
-      <h3 id="vrcModalTitle">{html.escape(tr(catalogue, langue, "vrc_modal_title"))}</h3>
-      <p class="modal-warn">{html.escape(tr(catalogue, langue, "vrc_modal_warning"))}</p>
-      <form id="vrcSyncForm" autocomplete="off" onsubmit="soumettreSyncVrchat(event)">
-        <div id="vrcStepCreds">
-          <div class="modal-field">
-            <label for="vrcUsername">{html.escape(tr(catalogue, langue, "vrc_label_user"))}</label>
-            <input id="vrcUsername" type="text" autocomplete="off" spellcheck="false">
-          </div>
-          <div class="modal-field">
-            <label for="vrcPassword">{html.escape(tr(catalogue, langue, "vrc_label_pass"))}</label>
-            <input id="vrcPassword" type="password" autocomplete="new-password">
-          </div>
-        </div>
-        <div id="vrcStep2fa" class="hidden">
-          <div class="modal-field">
-            <label for="vrc2faMethod">{html.escape(tr(catalogue, langue, "vrc_label_2fa_method"))}</label>
-            <select id="vrc2faMethod">
-              <option value="totp">{html.escape(tr(catalogue, langue, "vrc_2fa_label_totp"))}</option>
-              <option value="emailOtp">{html.escape(tr(catalogue, langue, "vrc_2fa_label_emailotp"))}</option>
-              <option value="otp">{html.escape(tr(catalogue, langue, "vrc_2fa_label_otp"))}</option>
-            </select>
-          </div>
-          <div class="modal-field">
-            <label for="vrc2faCode">{html.escape(tr(catalogue, langue, "vrc_label_2fa_code"))}</label>
-            <input id="vrc2faCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
-          </div>
-        </div>
-        <div id="vrcModalStatus" class="modal-status"></div>
-        <div class="modal-actions">
-          <button type="button" class="btn-cancel" onclick="fermerModalVrchat()">{html.escape(tr(catalogue, langue, "vrc_btn_cancel"))}</button>
-          <button type="submit" id="vrcSubmitBtn" class="btn-primary">{html.escape(tr(catalogue, langue, "vrc_btn_sync"))}</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <script>
-    const I18N = {json.dumps({
+    i18n_payload = {
         "friends_count_badge": tr(catalogue, langue, "friends_count_badge", n="{n}"),
         "fav_add_title": tr(catalogue, langue, "fav_add_title"),
         "fav_remove_title": tr(catalogue, langue, "fav_remove_title"),
@@ -2624,521 +1898,76 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
         "scan_logs_no_new": tr(catalogue, langue, "scan_logs_no_new", files="{files}"),
         "scan_logs_uptodate": tr(catalogue, langue, "scan_logs_uptodate", files="{files}"),
         "scan_logs_none_found": tr(catalogue, langue, "scan_logs_none_found"),
-    }, ensure_ascii=False)};
+    }
 
-    function filtrer(cat, btn) {{
-      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      document.querySelectorAll('.card').forEach(card => {{
-        if (cat === 'all' || card.dataset.cat === cat) {{
-          card.classList.remove('hidden');
-        }} else {{
-          card.classList.add('hidden');
-        }}
-      }});
-    }}
+    def esc(cle, quote=False, **kw):
+        return html.escape(tr(catalogue, langue, cle, **kw), quote=quote)
 
-    function majCompteurAmis(total) {{
-      if (!Number.isInteger(total)) return;
-      const btn = document.getElementById('manageFriendsBtn');
-      if (btn) {{
-        btn.textContent = I18N.btn_manage_friends.replace('{{n}}', String(total));
-      }}
-      const modalBadge = document.getElementById('friendsModalCount');
-      if (modalBadge) {{
-        modalBadge.textContent = I18N.friends_count_badge.replace('{{n}}', String(total));
-      }}
-    }}
-
-    function _majStatusAmisModal(texte, classe) {{
-      const el = document.getElementById('friendsModalStatus');
-      if (!el) return;
-      el.textContent = texte || '';
-      el.className = 'modal-status' + (classe ? ' ' + classe : '');
-    }}
-
-    function ouvrirModalAmis() {{
-      _majStatusAmisModal('', '');
-      document.getElementById('friendsModal').classList.remove('hidden');
-    }}
-
-    function fermerModalAmis() {{
-      document.getElementById('friendsModal').classList.add('hidden');
-    }}
-
-    function ouvrirModalAide() {{
-      const modal = document.getElementById('helpModal');
-      if (modal) modal.classList.remove('hidden');
-    }}
-
-    function fermerModalAide() {{
-      const modal = document.getElementById('helpModal');
-      if (modal) modal.classList.add('hidden');
-    }}
-
-    function _plurielScan(n, sg, pl) {{
-      return (Number(n) === 1 ? sg : pl).replace('{{n}}', String(n));
-    }}
-
-    function _rechargerDashboard() {{
-      const base = window.location.pathname || 'rewind_rapport.html';
-      window.location.replace(base + '?_t=' + Date.now());
-    }}
-
-    function _nettoyerUrlCacheBust() {{
-      try {{
-        if (window.location.search && window.location.search.indexOf('_t=') !== -1) {{
-          window.history.replaceState(null, '', window.location.pathname);
-        }}
-      }} catch (_) {{}}
-    }}
-
-    async function analyserLogsLocaux() {{
-      const btn = document.getElementById('scanLogsBtn');
-      const statusEl = document.getElementById('cfgStatus');
-      if (btn) btn.disabled = true;
-      if (statusEl) statusEl.textContent = I18N.scan_logs_running;
-      let doitRecharger = false;
-      try {{
-        const res = await fetch('/api/logs/scan', {{
-          method: 'POST',
-          cache: 'no-store',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: '{{}}'
-        }});
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-
-        const totalAjouts = Number(data.total_ajouts || 0);
-        const logsScannes = Number(data.logs_scannes || 0);
-        const logsIgnores = Number(data.logs_ignores || 0);
-        let msg = '';
-
-        if (totalAjouts > 0) {{
-          const entriesTxt = _plurielScan(totalAjouts, I18N.scan_logs_entry_sg, I18N.scan_logs_entry_pl);
-          const filesTxt = _plurielScan(logsScannes, I18N.scan_logs_file_sg, I18N.scan_logs_file_pl);
-          msg = I18N.scan_logs_added
-            .replace('{{entries}}', entriesTxt)
-            .replace('{{files}}', filesTxt);
-          doitRecharger = true;
-        }} else if (logsScannes > 0) {{
-          const filesTxt = _plurielScan(logsScannes, I18N.scan_logs_file_sg, I18N.scan_logs_file_pl);
-          msg = I18N.scan_logs_no_new.replace('{{files}}', filesTxt);
-          doitRecharger = true;
-        }} else if (logsIgnores > 0) {{
-          const filesTxt = _plurielScan(logsIgnores, I18N.scan_logs_file_sg, I18N.scan_logs_file_pl);
-          msg = I18N.scan_logs_uptodate.replace('{{files}}', filesTxt);
-        }} else {{
-          msg = I18N.scan_logs_none_found;
-        }}
-
-        if (statusEl) statusEl.textContent = msg;
-        if (doitRecharger) {{
-          try {{
-            sessionStorage.setItem('vrcrewind_flash_status', msg);
-          }} catch (_) {{}}
-          setTimeout(() => _rechargerDashboard(), 250);
-        }}
-      }} catch (err) {{
-        if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
-      }} finally {{
-        if (btn && !doitRecharger) btn.disabled = false;
-      }}
-    }}
-
-    function _restaurerFlashStatus() {{
-      try {{
-        const msg = sessionStorage.getItem('vrcrewind_flash_status');
-        if (msg) {{
-          sessionStorage.removeItem('vrcrewind_flash_status');
-          const statusEl = document.getElementById('cfgStatus');
-          if (statusEl) statusEl.textContent = msg;
-        }}
-      }} catch (_) {{}}
-    }}
-
-    function ouvrirModalVrchatDepuisAmis() {{
-      fermerModalAmis();
-      ouvrirModalVrchat();
-    }}
-
-    function libelleMethode2fa(m) {{
-      const cle = String(m || '').trim().toLowerCase();
-      if (cle === 'totp') return I18N.vrc_2fa_label_totp;
-      if (cle === 'otp') return I18N.vrc_2fa_label_otp;
-      if (cle === 'emailotp') return I18N.vrc_2fa_label_emailotp;
-      return String(m || '');
-    }}
-
-    async function appliquerConfig() {{
-      const statusEl = document.getElementById('cfgStatus');
-      const topNVal = parseInt(document.getElementById('cfgTopN').value, 10);
-      const payload = {{
-        langue: document.getElementById('cfgLangue').value,
-        periode: document.getElementById('cfgPeriode').value.trim() || null,
-        amis_uniquement: document.getElementById('cfgAmisUniquement').checked,
-        top_n: Number.isInteger(topNVal) && topNVal > 0 ? topNVal : 5
-      }};
-      try {{
-        const res = await fetch('/api/config', {{
-          method: 'POST',
-          cache: 'no-store',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: JSON.stringify(payload)
-        }});
-        const data = await res.json().catch(() => ({{}}));
-        if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
-        statusEl.textContent = '';
-        _rechargerDashboard();
-      }} catch (err) {{
-        statusEl.textContent = 'Erreur (' + err.message + ')';
-      }}
-    }}
-
-    function desactiverFiltreAmis() {{
-      const chk = document.getElementById('cfgAmisUniquement');
-      if (chk) chk.checked = false;
-      appliquerConfig();
-    }}
-
-    async function basculerAmi(btn) {{
-      const statusEl = document.getElementById('cfgStatus');
-      const userId = btn.dataset.userId || '';
-      const username = btn.dataset.username || '';
-      if (!userId) return;
-      btn.disabled = true;
-      try {{
-        const res = await fetch('/api/amis/toggle', {{
-          method: 'POST',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: JSON.stringify({{ user_id: userId, username: username }})
-        }});
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-        const actif = Boolean(data.est_ami);
-        document.querySelectorAll('.fav-btn').forEach(el => {{
-          if (el.dataset.userId === userId) {{
-            el.classList.toggle('active', actif);
-            el.textContent = actif ? '★' : '☆';
-            el.setAttribute('aria-pressed', actif ? 'true' : 'false');
-            el.title = actif ? I18N.fav_remove_title : I18N.fav_add_title;
-          }}
-        }});
-        majCompteurAmis(data.total_amis);
-        statusEl.textContent = (actif ? I18N.fav_added_status : I18N.fav_removed_status)
-          .replace('{{n}}', String(data.total_amis));
-        const chkAmis = document.getElementById('cfgAmisUniquement');
-        if (chkAmis && chkAmis.checked) {{
-          setTimeout(() => _rechargerDashboard(), 200);
-        }}
-      }} catch (err) {{
-        statusEl.textContent = 'Erreur (' + err.message + ')';
-      }} finally {{
-        btn.disabled = false;
-      }}
-    }}
-
-    function ouvrirSelecteurSqlite() {{
-      const inp = document.getElementById('vrcxFileInput');
-      if (inp) {{
-        inp.value = '';
-        inp.click();
-      }}
-    }}
-
-    async function importerVrcx() {{
-      const statusEl = document.getElementById('cfgStatus');
-      statusEl.textContent = I18N.vrcx_importing;
-      _majStatusAmisModal(I18N.vrcx_importing, '');
-      try {{
-        const res = await fetch('/api/amis/import-vrcx', {{
-          method: 'POST',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: '{{}}'
-        }});
-        const data = await res.json();
-        if (res.status === 404 && data.code === 'vrcx_not_found') {{
-          statusEl.textContent = I18N.vrcx_not_found_status;
-          _majStatusAmisModal(I18N.vrcx_not_found_status, 'err');
-          ouvrirSelecteurSqlite();
-          return;
-        }}
-        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-        majCompteurAmis(data.total_amis);
-        const msg = I18N.vrcx_imported_status
-          .replace('{{ajoutes}}', String(data.ajoutes))
-          .replace('{{total}}', String(data.total_amis));
-        statusEl.textContent = msg;
-        _majStatusAmisModal(msg, 'ok');
-        setTimeout(() => _rechargerDashboard(), 350);
-      }} catch (err) {{
-        const msgErr = 'Erreur (' + err.message + ')';
-        statusEl.textContent = msgErr;
-        _majStatusAmisModal(msgErr, 'err');
-      }}
-    }}
-
-    async function importerFichierSqlite(input) {{
-      const file = input && input.files ? input.files[0] : null;
-      if (!file) return;
-      const statusEl = document.getElementById('cfgStatus');
-      statusEl.textContent = I18N.vrcx_importing;
-      _majStatusAmisModal(I18N.vrcx_importing, '');
-      try {{
-        const res = await fetch('/api/amis/import-vrcx', {{
-          method: 'POST',
-          headers: {{ 'Content-Type': 'application/octet-stream' }},
-          body: file
-        }});
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-        majCompteurAmis(data.total_amis);
-        const msg = I18N.vrcx_imported_status
-          .replace('{{ajoutes}}', String(data.ajoutes))
-          .replace('{{total}}', String(data.total_amis));
-        statusEl.textContent = msg;
-        _majStatusAmisModal(msg, 'ok');
-        setTimeout(() => _rechargerDashboard(), 350);
-      }} catch (err) {{
-        const msgErr = 'Erreur (' + err.message + ')';
-        statusEl.textContent = msgErr;
-        _majStatusAmisModal(msgErr, 'err');
-      }} finally {{
-        input.value = '';
-      }}
-    }}
-
-    let vrcSessionToken = null;
-
-    function _majStatusModal(texte, classe) {{
-      const el = document.getElementById('vrcModalStatus');
-      if (!el) return;
-      el.textContent = texte || '';
-      el.className = 'modal-status' + (classe ? ' ' + classe : '');
-    }}
-
-    function _resetChampsModal() {{
-      const u = document.getElementById('vrcUsername');
-      const p = document.getElementById('vrcPassword');
-      const c = document.getElementById('vrc2faCode');
-      if (u) u.value = '';
-      if (p) p.value = '';
-      if (c) c.value = '';
-      document.getElementById('vrcStepCreds').classList.remove('hidden');
-      document.getElementById('vrcStep2fa').classList.add('hidden');
-      document.getElementById('vrcSubmitBtn').textContent = I18N.vrc_btn_sync;
-      document.getElementById('vrcSubmitBtn').disabled = false;
-      _majStatusModal('', '');
-    }}
-
-    function ouvrirModalVrchat() {{
-      vrcSessionToken = null;
-      _resetChampsModal();
-      document.getElementById('vrcSyncModal').classList.remove('hidden');
-      const u = document.getElementById('vrcUsername');
-      if (u) u.focus();
-    }}
-
-    async function fermerModalVrchat() {{
-      const tok = vrcSessionToken;
-      vrcSessionToken = null;
-      _resetChampsModal();
-      document.getElementById('vrcSyncModal').classList.add('hidden');
-      if (tok) {{
-        try {{
-          await fetch('/api/amis/sync-vrchat/cancel', {{
-            method: 'POST',
-            headers: {{ 'Content-Type': 'application/json' }},
-            body: JSON.stringify({{ session_token: tok }})
-          }});
-        }} catch (_) {{}}
-      }}
-    }}
-
-    async function soumettreSyncVrchat(ev) {{
-      ev.preventDefault();
-      const submitBtn = document.getElementById('vrcSubmitBtn');
-      const statusBar = document.getElementById('cfgStatus');
-      submitBtn.disabled = true;
-      _majStatusModal(I18N.vrc_syncing, '');
-
-      try {{
-        let res;
-        if (!vrcSessionToken) {{
-          const username = (document.getElementById('vrcUsername').value || '').trim();
-          const password = document.getElementById('vrcPassword').value || '';
-          document.getElementById('vrcPassword').value = '';
-          res = await fetch('/api/amis/sync-vrchat', {{
-            method: 'POST',
-            headers: {{ 'Content-Type': 'application/json' }},
-            body: JSON.stringify({{ username: username, password: password }})
-          }});
-        }} else {{
-          const code = (document.getElementById('vrc2faCode').value || '').trim();
-          const method = document.getElementById('vrc2faMethod').value || 'totp';
-          res = await fetch('/api/amis/sync-vrchat/2fa', {{
-            method: 'POST',
-            headers: {{ 'Content-Type': 'application/json' }},
-            body: JSON.stringify({{ session_token: vrcSessionToken, code: code, method: method }})
-          }});
-        }}
-
-        const data = await res.json();
-        if (!res.ok || !data.ok) {{
-          if (res.status === 410 || data.code === 'too_many_2fa_attempts') {{
-            vrcSessionToken = null;
-            document.getElementById('vrcStepCreds').classList.remove('hidden');
-            document.getElementById('vrcStep2fa').classList.add('hidden');
-            submitBtn.textContent = I18N.vrc_btn_sync;
-          }}
-          throw new Error(data.error || ('HTTP ' + res.status));
-        }}
-
-        if (data.requires_2fa) {{
-          vrcSessionToken = data.session_token;
-          const sel = document.getElementById('vrc2faMethod');
-          if (sel && Array.isArray(data.methods) && data.methods.length > 0) {{
-            sel.innerHTML = '';
-            data.methods.forEach(m => {{
-              const opt = document.createElement('option');
-              opt.value = m;
-              opt.textContent = libelleMethode2fa(m);
-              sel.appendChild(opt);
-            }});
-          }}
-          document.getElementById('vrcStepCreds').classList.add('hidden');
-          document.getElementById('vrcStep2fa').classList.remove('hidden');
-          submitBtn.textContent = I18N.vrc_btn_verify_2fa;
-          _majStatusModal(I18N.vrc_2fa_prompt, '');
-          const codeInp = document.getElementById('vrc2faCode');
-          if (codeInp) {{
-            codeInp.value = '';
-            codeInp.focus();
-          }}
-          return;
-        }}
-
-        vrcSessionToken = null;
-        majCompteurAmis(data.total_amis);
-        const msgOk = I18N.vrc_synced_status
-          .replace('{{ajoutes}}', String(data.ajoutes))
-          .replace('{{total}}', String(data.total_amis));
-        _majStatusModal(msgOk, 'ok');
-        if (statusBar) statusBar.textContent = msgOk;
-        setTimeout(() => {{
-          _resetChampsModal();
-          document.getElementById('vrcSyncModal').classList.add('hidden');
-          _rechargerDashboard();
-        }}, 450);
-      }} catch (err) {{
-        _majStatusModal(err.message || String(err), 'err');
-      }} finally {{
-        submitBtn.disabled = false;
-      }}
-    }}
-
-    let etatSteamvrActuel = null;
-
-    function _majBoutonSteamvr(statut) {{
-      const btn = document.getElementById('steamvrBtn');
-      if (!btn || !statut) return;
-      etatSteamvrActuel = statut;
-      btn.classList.remove('hidden');
-      if (!statut.steamvr_detecte) {{
-        btn.textContent = I18N.steamvr_btn_unavail;
-        btn.disabled = true;
-        btn.title = 'SteamVR / OpenVR non détecté';
-      }} else if (statut.chemin_deplace) {{
-        btn.textContent = I18N.steamvr_btn_moved;
-        btn.disabled = !statut.exe_existe;
-        btn.title = statut.exe_path || '';
-      }} else if (statut.actif) {{
-        btn.textContent = I18N.steamvr_btn_on;
-        btn.disabled = false;
-        btn.title = statut.manifest_path || '';
-      }} else {{
-        btn.textContent = I18N.steamvr_btn_off;
-        btn.disabled = !statut.exe_existe;
-        btn.title = statut.exe_existe ? (statut.exe_path || '') : 'VRCRewind_Tracker.exe introuvable';
-      }}
-    }}
-
-    async function chargerEtatSteamvr() {{
-      try {{
-        const res = await fetch('/api/steamvr/autolaunch');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.ok && data.statut) {{
-          _majBoutonSteamvr(data.statut);
-        }}
-      }} catch (_) {{}}
-    }}
-
-    async function basculerSteamvrAutolaunch() {{
-      const btn = document.getElementById('steamvrBtn');
-      const statusEl = document.getElementById('cfgStatus');
-      if (!btn) return;
-      btn.disabled = true;
-      const action = (etatSteamvrActuel && etatSteamvrActuel.chemin_deplace) ? 'register' : 'toggle';
-      try {{
-        const res = await fetch('/api/steamvr/autolaunch', {{
-          method: 'POST',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: JSON.stringify({{ action: action }})
-        }});
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-        _majBoutonSteamvr(data.statut);
-        if (statusEl) {{
-          statusEl.textContent = data.statut.actif ? I18N.steamvr_status_on : I18N.steamvr_status_off;
-        }}
-      }} catch (err) {{
-        if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
-        if (etatSteamvrActuel) _majBoutonSteamvr(etatSteamvrActuel);
-      }}
-    }}
-
-    async function chargerEtatMiseAJour() {{
-      try {{
-        const res = await fetch('/api/update-status');
-        if (!res.ok) return;
-        const data = await res.json();
-        const badge = document.getElementById('updateBadge');
-        if (badge && data && data.ok && data.disponible && data.url && data.version_distante) {{
-          badge.href = data.url;
-          badge.textContent = I18N.update_badge_label.replace('{{version}}', String(data.version_distante));
-          badge.classList.remove('hidden');
-        }}
-      }} catch (_) {{}}
-    }}
-
-    document.addEventListener('keydown', (e) => {{
-      if (e.key !== 'Escape') return;
-      const vrcModal = document.getElementById('vrcSyncModal');
-      if (vrcModal && !vrcModal.classList.contains('hidden')) {{
-        fermerModalVrchat();
-        return;
-      }}
-      const friendsModal = document.getElementById('friendsModal');
-      if (friendsModal && !friendsModal.classList.contains('hidden')) {{
-        fermerModalAmis();
-        return;
-      }}
-      const helpModal = document.getElementById('helpModal');
-      if (helpModal && !helpModal.classList.contains('hidden')) {{
-        fermerModalAide();
-      }}
-    }});
-
-    _nettoyerUrlCacheBust();
-    _restaurerFlashStatus();
-    chargerEtatSteamvr();
-    chargerEtatMiseAJour();
-  </script>
-</body>
-</html>
-"""
-
+    return _rendre_template("dashboard.html", {
+        "LANG": html.escape(langue),
+        "TITRE_PERIODE": html.escape(titre_periode),
+        "THEME_CSS": generer_variables_theme_css(),
+        "GENERATED_ON": esc("generated_on", date=date_gen),
+        "PERIOD_BADGE": esc("period_badge", periode=titre_periode),
+        "BOUTON_REWIND": bouton_rewind,
+        "BTN_HELP_TITLE": esc("btn_help_title", quote=True),
+        "CFG_LANG_LABEL": esc("cfg_lang_label"),
+        "LANG_FR_SELECTED": "selected" if langue == "fr" else "",
+        "LANG_EN_SELECTED": "selected" if langue == "en" else "",
+        "CFG_PERIOD_LABEL": esc("cfg_period_label"),
+        "PERIODE_VAL": html.escape(periode_actuelle, quote=True),
+        "CFG_PERIOD_PLACEHOLDER": esc("cfg_period_placeholder", quote=True),
+        "CFG_TOPN_LABEL": esc("cfg_topn_label"),
+        "TOPN_VAL": str(top_n_actuel),
+        "AMIS_CHECKED": "checked" if amis_uniquement_actuel else "",
+        "CFG_FRIENDS_ONLY": esc("cfg_friends_only"),
+        "CFG_APPLY": esc("cfg_apply"),
+        "BTN_MANAGE_FRIENDS": esc("btn_manage_friends", n=nb_amis),
+        "BTN_SCAN_LOGS_TITLE": esc("btn_scan_logs_title", quote=True),
+        "BTN_SCAN_LOGS": esc("btn_scan_logs"),
+        "KPI_AVATARS": kpi_avatars_card,
+        "KPI_MONDES": kpi_mondes_card,
+        "KPI_JOUEURS": kpi_joueurs_card,
+        "KPI_INTER": kpi_inter_card,
+        "TAB_ALL": esc("tab_all"),
+        "TAB_AVATARS": esc("tab_avatars"),
+        "TAB_MONDES": esc("tab_mondes"),
+        "TAB_JOUEURS": esc("tab_joueurs"),
+        "TAB_INTERACTIONS": esc("tab_interactions"),
+        "SECTIONS_HTML": "".join(sections),
+        "HELP_MODAL_TITLE": esc("help_modal_title"),
+        "HELP_MANUAL_TITLE": esc("help_manual_title"),
+        "HELP_MANUAL_DESC": esc("help_manual_desc"),
+        "HELP_REALTIME_TITLE": esc("help_realtime_title"),
+        "HELP_REALTIME_DESC": esc("help_realtime_desc"),
+        "HELP_FILTERS_TITLE": esc("help_filters_title"),
+        "HELP_FILTERS_DESC": esc("help_filters_desc"),
+        "BTN_CLOSE": esc("btn_close"),
+        "FRIENDS_MODAL_TITLE": esc("friends_modal_title"),
+        "FRIENDS_COUNT_BADGE": esc("friends_count_badge", n=nb_amis),
+        "FRIENDS_OPT_MANUAL_TITLE": esc("friends_opt_manual_title"),
+        "FRIENDS_OPT_MANUAL_DESC": esc("friends_opt_manual_desc"),
+        "FRIENDS_OPT_VRCX_TITLE": esc("friends_opt_vrcx_title"),
+        "FRIENDS_OPT_VRCX_DESC": esc("friends_opt_vrcx_desc"),
+        "BTN_IMPORT_VRCX": esc("btn_import_vrcx"),
+        "BTN_PICK_SQLITE_TITLE": esc("btn_pick_sqlite_title", quote=True),
+        "BTN_PICK_SQLITE_FULL": esc("btn_pick_sqlite_full"),
+        "FRIENDS_OPT_API_TITLE": esc("friends_opt_api_title"),
+        "FRIENDS_OPT_API_DESC": esc("friends_opt_api_desc"),
+        "BTN_SYNC_VRCHAT": esc("btn_sync_vrchat"),
+        "VRC_MODAL_TITLE": esc("vrc_modal_title"),
+        "VRC_MODAL_WARNING": esc("vrc_modal_warning"),
+        "VRC_LABEL_USER": esc("vrc_label_user"),
+        "VRC_LABEL_PASS": esc("vrc_label_pass"),
+        "VRC_LABEL_2FA_METHOD": esc("vrc_label_2fa_method"),
+        "VRC_2FA_TOTP": esc("vrc_2fa_label_totp"),
+        "VRC_2FA_EMAILOTP": esc("vrc_2fa_label_emailotp"),
+        "VRC_2FA_OTP": esc("vrc_2fa_label_otp"),
+        "VRC_LABEL_2FA_CODE": esc("vrc_label_2fa_code"),
+        "VRC_BTN_CANCEL": esc("vrc_btn_cancel"),
+        "VRC_BTN_SYNC": esc("vrc_btn_sync"),
+        "I18N_JSON": _json_pour_script(i18n_payload),
+    })
 
 def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_joueurs, catalogue, langue, date_loc, date_cible, data_inter=None):
     slides = []
@@ -3334,820 +2163,24 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
         for i in range(nb_etapes)
     )
 
-    return f"""<!DOCTYPE html>
-<html lang="{html.escape(langue)}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="vrcrewind.ico">
-  <title>VRCRewind — Rewind</title>
-  <style>
-{generer_variables_theme_css()}
-    * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background:
-        radial-gradient(70% 45% at 22% 0%, var(--bg-glow-cool), transparent 65%),
-        radial-gradient(60% 40% at 82% 100%, var(--bg-glow-warm), transparent 65%),
-        linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 360px);
-      background-color: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      -webkit-font-smoothing: antialiased;
-    }}
-    .stage-shell {{
-      position: relative;
-      width: 100%;
-      max-width: 720px;
-      border-radius: 20px;
-      transform: translate3d(0, 0, 0) scale(1);
-      opacity: 1;
-      transition:
-        transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .stage-shell.card-enter-right {{
-      transition: none !important;
-      opacity: 0.62;
-      transform: translate3d(12px, 0, 0) scale(0.993);
-    }}
-    .stage-shell.card-enter-left {{
-      transition: none !important;
-      opacity: 0.62;
-      transform: translate3d(-12px, 0, 0) scale(0.993);
-    }}
-    /* Contour optique / prismatique net (masque 1.5px dégradé argent / glace / ambre) */
-    .ringe-frame {{
-      position: absolute;
-      z-index: 3;
-      inset: -1px;
-      border-radius: 21px;
-      padding: 1.5px;
-      pointer-events: none;
-      background: var(--prism-rim);
-      -webkit-mask:
-        linear-gradient(#000 0 0) content-box,
-        linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor;
-      mask:
-        linear-gradient(#000 0 0) content-box,
-        linear-gradient(#000 0 0);
-      mask-composite: exclude;
-      opacity: 0.30;
-      transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .stage-shell.is-transitioning .ringe-frame {{
-      opacity: 0.96;
-      transition: opacity 130ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .stage {{
-      position: relative;
-      z-index: 1;
-      width: 100%;
-      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 24px 28px 26px;
-      overflow: hidden;
-      transition: border-color 440ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .stage-shell.is-transitioning .stage {{
-      border-color: var(--border-strong);
-    }}
-    /* Reflet interne discret façon lentille optique Y2K inversée */
-    .lens-sheen {{
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      z-index: 2;
-      background: var(--lens-sheen-bg);
-      opacity: 0.72;
-      transition: opacity 440ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .stage-shell.is-transitioning .lens-sheen {{
-      opacity: 1;
-      transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .step-track {{
-      position: relative;
-      z-index: 1;
-      display: flex;
-      gap: 6px;
-      margin-bottom: 18px;
-    }}
-    .step-dot {{
-      flex: 1;
-      height: 4px;
-      border: none;
-      padding: 0;
-      border-radius: 999px;
-      background: var(--track-bg);
-      cursor: pointer;
-      transition: background 280ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .step-dot.done {{ background: var(--step-done); }}
-    .step-dot.active {{ background: var(--step-active); }}
-    .slides-viewport {{
-      position: relative;
-      z-index: 1;
-      min-height: 240px;
-      transition: height 440ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .slide {{
-      display: none;
-      visibility: hidden;
-      opacity: 0;
-      pointer-events: none;
-    }}
-    .slide.active {{
-      display: block;
-      visibility: visible;
-      opacity: 1;
-      position: relative;
-      pointer-events: auto;
-    }}
-    .eyebrow {{ margin: 0 0 8px; color: var(--prism-ice); font-weight: 700; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.09em; }}
-    h2 {{ margin: 0 0 8px; font-size: 1.55rem; letter-spacing: -0.025em; color: var(--text); }}
-    .sub {{ margin: 0 0 20px; color: var(--muted); font-size: 0.88rem; }}
-    .end-note {{
-      margin: 0 0 20px;
-      padding: 12px 14px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      color: var(--text-soft);
-      font-size: 0.86rem;
-      line-height: 1.45;
-    }}
-    .end-actions {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }}
-    .hero-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }}
-    @media (max-width: 480px) {{
-      .hero-grid {{ grid-template-columns: 1fr; }}
-    }}
-    .hero-box {{
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px 16px;
-      text-align: left;
-      min-width: 0;
-    }}
-    .hero-label {{
-      display: block;
-      color: var(--muted);
-      font-size: 0.74rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }}
-    .hero-num {{
-      display: block;
-      margin-top: 6px;
-      font-size: 1.7rem;
-      font-weight: 700;
-      line-height: 1.1;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-    }}
-    .hero-sub {{
-      display: block;
-      margin-top: 4px;
-      color: var(--muted);
-      font-size: 0.8rem;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }}
-    .slide-bars {{ margin: 18px 0; }}
-    .bar-row {{ margin-bottom: 11px; }}
-    .bar-head {{ display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-bottom: 5px; }}
-    .rank {{ color: var(--subtle); font-weight: 700; min-width: 22px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }}
-    .name {{ flex: 1; font-weight: 500; word-break: break-word; color: var(--text); }}
-    .avatar-link, .entity-link {{ color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border-dotted); }}
-    .avatar-link:hover, .entity-link:hover {{ color: var(--link-hover); border-bottom-color: var(--link-hover-underline); }}
-    .aka {{ color: var(--muted); font-size: 0.78rem; font-weight: 400; margin-left: 4px; }}
-    .val {{ color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.84rem; white-space: nowrap; }}
-    .bar-track {{ height: 6px; background: var(--track-bg); border-radius: 999px; overflow: hidden; }}
-    .bar-fill {{
-      height: 100%;
-      border-radius: 999px;
-      transition: width 540ms cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    .c-purple, .c-green, .c-amber, .c-rose {{ background: var(--bar-primary); }}
-    .c-cyan {{ background: var(--bar-secondary); }}
-    .countup-strip {{
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      margin: 12px 0 16px;
-      padding: 12px 15px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-    }}
-    .countup-strip.is-hero {{
-      border-color: var(--accent-border);
-      background: linear-gradient(135deg, rgba(155, 196, 255, 0.08) 0%, var(--surface-2) 65%);
-    }}
-    .countup-meta {{
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-width: 0;
-    }}
-    .countup-label {{
-      color: var(--muted);
-      font-size: 0.76rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }}
-    .countup-pill {{
-      color: var(--text-soft);
-      font-size: 0.8rem;
-      font-variant-numeric: tabular-nums;
-    }}
-    .countup-num {{
-      font-size: 1.95rem;
-      font-weight: 700;
-      line-height: 1;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-      flex-shrink: 0;
-    }}
-    .countup-strip.is-hero .countup-num {{
-      font-size: 2.25rem;
-      color: var(--chrome);
-    }}
-    .countup-pair {{
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      margin: 12px 0 16px;
-    }}
-    .countup-pair .countup-strip {{
-      margin: 0;
-    }}
-    @media (max-width: 520px) {{
-      .countup-pair {{ grid-template-columns: 1fr; }}
-    }}
-    .verdict-card {{
-      margin-top: 16px;
-      padding: 12px 14px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-    }}
-    .verdict-card.is-rare {{
-      border-color: rgba(242, 196, 141, 0.55);
-      background: linear-gradient(135deg, rgba(155, 196, 255, 0.08) 0%, rgba(242, 196, 141, 0.10) 100%);
-    }}
-    .verdict-head {{
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 5px;
-    }}
-    .verdict-title {{
-      display: inline-flex;
-      align-items: center;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--accent-pill-text);
-      font-size: 0.78rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }}
-    .verdict-card.is-rare .verdict-title {{
-      background: rgba(242, 196, 141, 0.16);
-      border-color: rgba(242, 196, 141, 0.55);
-      color: #fde6c4;
-    }}
-    .verdict-rare-pill {{
-      font-size: 0.72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--prism-amber);
-    }}
-    .verdict-line {{ margin: 0; color: var(--text-soft); font-size: 0.88rem; line-height: 1.45; }}
-    .controls {{
-      position: relative;
-      z-index: 1;
-      margin-top: 22px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }}
-    .controls-left {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
-    .btn {{
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--btn-sec-bg);
-      border: 1px solid var(--border);
-      color: var(--btn-sec-text);
-      padding: 8px 16px;
-      border-radius: 999px;
-      cursor: pointer;
-      font-size: 0.84rem;
-      font-weight: 600;
-      text-decoration: none;
-    }}
-    .btn:hover:not(:disabled) {{
-      background: var(--btn-sec-bg-hover);
-      border-color: var(--border-strong);
-      color: var(--btn-sec-hover-text);
-    }}
-    .btn:disabled {{ opacity: 0.36; cursor: default; }}
-    .btn.primary {{
-      background: var(--btn-primary-bg);
-      border-color: var(--btn-primary-border);
-      color: var(--btn-primary-text);
-      font-weight: 700;
-    }}
-    .btn.primary:hover:not(:disabled) {{
-      background: var(--btn-primary-bg-hover);
-      border-color: var(--btn-primary-border);
-      color: var(--btn-primary-text);
-    }}
-    .btn.btn-ghost {{ background: transparent; border-color: var(--border); color: var(--muted); }}
-    .btn.btn-ghost:hover:not(:disabled) {{ background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }}
-    .btn.hidden {{ display: none; }}
-    .link-dash {{ color: var(--muted); text-decoration: none; font-size: 0.84rem; }}
-    .link-dash:hover {{ color: var(--text); }}
-    .counter {{ color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }}
-    .finale-banner {{
-      position: relative;
-      margin: 14px 0 18px;
-      min-height: 112px;
-      padding: 22px 20px;
-      border-radius: 14px;
-      border: 1px solid var(--border-strong);
-      background:
-        repeating-linear-gradient(
-          0deg,
-          rgba(255, 255, 255, 0.025) 0px,
-          rgba(255, 255, 255, 0.025) 1px,
-          transparent 1px,
-          transparent 3px
-        ),
-        linear-gradient(180deg, #0d111a 0%, #090c13 100%);
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-    }}
-    .finale-banner.is-fireworks {{
-      border-color: rgba(155, 196, 255, 0.36);
-    }}
-    .finale-banner.is-storm {{
-      border-color: rgba(148, 163, 184, 0.34);
-      background:
-        repeating-linear-gradient(
-          0deg,
-          rgba(255, 255, 255, 0.02) 0px,
-          rgba(255, 255, 255, 0.02) 1px,
-          transparent 1px,
-          transparent 3px
-        ),
-        linear-gradient(180deg, #0b0e16 0%, #07090e 100%);
-    }}
-    .finale-canvas {{
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 1;
-    }}
-    .finale-flash {{
-      position: absolute;
-      inset: 0;
-      background: rgba(219, 234, 254, 0.22);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 1;
-      transition: opacity 90ms linear;
-    }}
-    .finale-flash.is-lit {{
-      opacity: 1;
-      transition: none;
-    }}
-    .finale-text {{
-      position: relative;
-      z-index: 2;
-      margin: 0;
-      padding: 6px 14px;
-      border-radius: 10px;
-      background: rgba(8, 10, 14, 0.56);
-      font-size: 1.06rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      color: var(--text);
-      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9), 0 0 12px rgba(155, 196, 255, 0.24);
-    }}
-    .finale-banner.is-storm .finale-text {{
-      color: #e6ecf8;
-      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.95), 0 0 12px rgba(148, 163, 184, 0.28);
-    }}
-  </style>
-</head>
-<body>
-  <div class="stage-shell" id="stageShell">
-    <div class="ringe-frame" aria-hidden="true"></div>
-    <div class="stage">
-      <div class="lens-sheen" aria-hidden="true"></div>
-      <div class="step-track" id="stepTrack">{dots_html}</div>
-      <div class="slides-viewport">
-        {''.join(slides)}
-      </div>
-      <div class="controls">
-        <div class="controls-left">
-          <button type="button" class="btn" id="btnPrev" onclick="changerSlide(-1)">{html.escape(tr(catalogue, langue, "rewind_btn_prev"))}</button>
-          <button type="button" class="btn primary" id="btnNext" onclick="changerSlide(1)">{html.escape(tr(catalogue, langue, "rewind_btn_next"))}</button>
-        </div>
-        <span class="counter" id="compteur"></span>
-        <a class="link-dash" href="rewind_rapport.html">{html.escape(tr(catalogue, langue, "rewind_btn_dashboard"))}</a>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const slides = Array.from(document.querySelectorAll('.slide'));
-    const dots = Array.from(document.querySelectorAll('.step-dot'));
-    const shell = document.getElementById('stageShell');
-    const viewport = document.querySelector('.slides-viewport');
-    const btnPrev = document.getElementById('btnPrev');
-    const btnNext = document.getElementById('btnNext');
-    const compteurEl = document.getElementById('compteur');
-
-    const totalEtapes = {nb_etapes};
-    const indexFin = slides.length - 1;
-    let index = 0;
-    let timerFx = null;
-    let timerHeight = null;
-
-    const RW_I18N = {json.dumps({
+    rw_i18n = {
         "slide_of": tr(catalogue, langue, "rewind_slide_of", cur="{cur}", total="{total}"),
         "btn_next": tr(catalogue, langue, "rewind_btn_next"),
         "btn_finish": tr(catalogue, langue, "rewind_btn_finish"),
         "end_eyebrow": tr(catalogue, langue, "rewind_end_eyebrow"),
-    }, ensure_ascii=False)};
+    }
 
-    function animerCompteurs(slideEl) {{
-      if (!slideEl) return;
-      const nodes = Array.from(slideEl.querySelectorAll('[data-countup]'));
-      const locale = document.documentElement.lang === 'en' ? 'en-US' : 'fr-FR';
-      nodes.forEach((el) => {{
-        const cible = parseInt(el.dataset.countup, 10);
-        if (!Number.isFinite(cible) || cible <= 0) {{
-          el.textContent = '0';
-          return;
-        }}
-        if (el._countupRaf) {{
-          cancelAnimationFrame(el._countupRaf);
-          el._countupRaf = null;
-        }}
-        const duree = 650;
-        const debut = performance.now();
-        el.textContent = '0';
-        function tick(now) {{
-          const t = Math.min(1, (now - debut) / duree);
-          const eased = 1 - Math.pow(1 - t, 3);
-          const val = t >= 1 ? cible : Math.round(cible * eased);
-          el.textContent = val.toLocaleString(locale);
-          if (t < 1) {{
-            el._countupRaf = requestAnimationFrame(tick);
-          }} else {{
-            el._countupRaf = null;
-          }}
-        }}
-        el._countupRaf = requestAnimationFrame(tick);
-      }});
-    }}
-
-    function animerBarres(slideEl) {{
-      if (!slideEl) return;
-      animerCompteurs(slideEl);
-      const fills = Array.from(slideEl.querySelectorAll('.bar-fill'));
-      fills.forEach((el, idx) => {{
-        const target = el.dataset.pct ? (el.dataset.pct + '%') : el.style.width;
-        el.style.transitionDelay = '0ms';
-        el.style.width = '0%';
-        requestAnimationFrame(() => {{
-          requestAnimationFrame(() => {{
-            el.style.transitionDelay = (idx * 48) + 'ms';
-            el.style.width = target;
-          }});
-        }});
-      }});
-    }}
-
-    const anglesPrisme = ['132deg', '154deg', '114deg', '144deg', '122deg', '162deg'];
-
-    function animerBlocEntier(direction) {{
-      if (!shell) return;
-      const angle = anglesPrisme[index % anglesPrisme.length];
-      shell.style.setProperty('--prism-angle', angle);
-      const clsEnter = (direction < 0) ? 'card-enter-left' : 'card-enter-right';
-      shell.classList.remove('is-transitioning', 'card-enter-right', 'card-enter-left');
-      shell.classList.add(clsEnter);
-      void shell.offsetWidth;
-      requestAnimationFrame(() => {{
-        shell.classList.remove('card-enter-right', 'card-enter-left');
-        shell.classList.add('is-transitioning');
-      }});
-      if (timerFx) clearTimeout(timerFx);
-      timerFx = setTimeout(() => shell.classList.remove('is-transitioning'), 450);
-    }}
-
-    function majControles() {{
-      const estFin = index === indexFin;
-      if (btnPrev) btnPrev.disabled = (index === 0);
-      if (btnNext) {{
-        btnNext.classList.toggle('hidden', estFin);
-        btnNext.textContent = (index === totalEtapes - 1) ? RW_I18N.btn_finish : RW_I18N.btn_next;
-      }}
-      if (compteurEl) {{
-        compteurEl.textContent = estFin
-          ? RW_I18N.end_eyebrow
-          : RW_I18N.slide_of.replace('{{cur}}', String(index + 1)).replace('{{total}}', String(totalEtapes));
-      }}
-      dots.forEach((d, idx) => {{
-        d.classList.toggle('active', !estFin && idx === index);
-        d.classList.toggle('done', estFin || idx < index);
-      }});
-    }}
-
-    function afficherSlide(cible, direction) {{
-      const nextIdx = Math.max(0, Math.min(indexFin, cible));
-      if (nextIdx === index && slides[index].classList.contains('active')) {{
-        majControles();
-        return;
-      }}
-      const nextEl = slides[nextIdx];
-      const dir = direction || (nextIdx >= index ? 1 : -1);
-
-      if (timerHeight) clearTimeout(timerHeight);
-      const startH = viewport ? viewport.offsetHeight : 0;
-
-      slides.forEach((s, idx) => {{
-        s.classList.toggle('active', idx === nextIdx);
-      }});
-
-      index = nextIdx;
-      majControles();
-
-      if (viewport && startH > 0) {{
-        const endH = Math.max(240, nextEl.offsetHeight);
-        viewport.style.height = startH + 'px';
-        void viewport.offsetWidth;
-        requestAnimationFrame(() => {{
-          viewport.style.height = endH + 'px';
-        }});
-        timerHeight = setTimeout(() => {{
-          viewport.style.height = '';
-        }}, 440);
-      }}
-
-      animerBlocEntier(dir);
-      animerBarres(nextEl);
-      majFinaleAnimation(nextIdx === indexFin);
-    }}
-
-    // Animation rétro années 2000 (Canvas léger, actif uniquement sur l'étape finale)
-    let finaleRaf = null;
-    let finaleLastTick = 0;
-    let finaleNextEvent = 0;
-    let finaleParticles = [];
-    let finaleDrops = [];
-    let finaleBolt = null;
-
-    function stopFinaleAnimation() {{
-      if (finaleRaf) {{
-        cancelAnimationFrame(finaleRaf);
-        finaleRaf = null;
-      }}
-      const flashEl = document.getElementById('finaleFlash');
-      if (flashEl) flashEl.classList.remove('is-lit');
-    }}
-
-    function majFinaleAnimation(actif) {{
-      stopFinaleAnimation();
-      if (!actif) return;
-      const banner = document.getElementById('finaleBanner');
-      const canvas = document.getElementById('finaleCanvas');
-      if (!banner || !canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const mode = banner.dataset.mode || 'fireworks';
-      const flashEl = document.getElementById('finaleFlash');
-
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.max(260, banner.clientWidth || 640);
-      const h = Math.max(112, banner.clientHeight || 112);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      finaleParticles = [];
-      finaleDrops = [];
-      finaleBolt = null;
-      finaleLastTick = 0;
-
-      const palette = ['#9bc4ff', '#f2c48d', '#f8fafc', '#7ee787', '#f9a8d4', '#fde047'];
-
-      function spawnBurst(cx, cy) {{
-        const colorA = palette[Math.floor(Math.random() * palette.length)];
-        const colorB = palette[Math.floor(Math.random() * palette.length)];
-        const count = 16;
-        for (let i = 0; i < count; i++) {{
-          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
-          const spd = 1.1 + Math.random() * 1.9;
-          finaleParticles.push({{
-            x: cx,
-            y: cy,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 0.35,
-            life: 26 + Math.floor(Math.random() * 12),
-            maxLife: 38,
-            size: Math.random() > 0.45 ? 3 : 2,
-            color: i % 2 === 0 ? colorA : colorB
-          }});
-        }}
-      }}
-
-      function spawnSideBurst() {{
-        const left = Math.random() < 0.5;
-        const cx = left
-          ? (24 + Math.random() * Math.max(40, w * 0.22))
-          : (w - 24 - Math.random() * Math.max(40, w * 0.22));
-        const cy = 20 + Math.random() * Math.max(28, h - 40);
-        spawnBurst(cx, cy);
-      }}
-
-      function triggerStormFlash(now) {{
-        if (flashEl) {{
-          flashEl.classList.add('is-lit');
-          setTimeout(() => flashEl.classList.remove('is-lit'), 110);
-          setTimeout(() => {{
-            if (finaleRaf) {{
-              flashEl.classList.add('is-lit');
-              setTimeout(() => flashEl.classList.remove('is-lit'), 75);
-            }}
-          }}, 180);
-        }}
-        const sideLeft = Math.random() < 0.5;
-        let bx = sideLeft ? (28 + Math.random() * (w * 0.16)) : (w - 28 - Math.random() * (w * 0.16));
-        const pts = [[bx, 0]];
-        for (let seg = 1; seg <= 4; seg++) {{
-          bx += (Math.random() - 0.5) * 18;
-          pts.push([bx, (h * seg) / 4]);
-        }}
-        finaleBolt = {{ pts, until: now + 150 }};
-      }}
-
-      if (mode === 'fireworks') {{
-        spawnBurst(Math.max(42, w * 0.14), h * 0.44);
-        spawnBurst(Math.min(w - 42, w * 0.86), h * 0.52);
-        finaleNextEvent = performance.now() + 720;
-      }} else {{
-        for (let i = 0; i < 34; i++) {{
-          finaleDrops.push({{
-            x: Math.random() * w,
-            y: Math.random() * h,
-            len: 7 + Math.random() * 8,
-            spd: 3.6 + Math.random() * 2.4
-          }});
-        }}
-        finaleNextEvent = performance.now() + 500;
-      }}
-
-      function step(now) {{
-        finaleRaf = requestAnimationFrame(step);
-        if (now - finaleLastTick < 33) return;
-        finaleLastTick = now;
-
-        ctx.clearRect(0, 0, w, h);
-
-        if (mode === 'fireworks') {{
-          if (now >= finaleNextEvent) {{
-            spawnSideBurst();
-            finaleNextEvent = now + 760 + Math.random() * 480;
-          }}
-          for (let i = finaleParticles.length - 1; i >= 0; i--) {{
-            const p = finaleParticles[i];
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vx *= 0.96;
-            p.vy = p.vy * 0.96 + 0.055;
-            p.life -= 1;
-            if (p.life <= 0) {{
-              finaleParticles.splice(i, 1);
-              continue;
-            }}
-            ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
-            ctx.fillStyle = p.color;
-            ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-          }}
-          ctx.globalAlpha = 1;
-        }} else {{
-          ctx.strokeStyle = 'rgba(155, 196, 255, 0.34)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (let i = 0; i < finaleDrops.length; i++) {{
-            const d = finaleDrops[i];
-            ctx.moveTo(d.x, d.y);
-            ctx.lineTo(d.x - 2.2, d.y + d.len);
-            d.x -= 1.1;
-            d.y += d.spd;
-            if (d.y > h + 10) {{
-              d.y = -d.len;
-              d.x = Math.random() * (w + 20);
-            }}
-            if (d.x < -10) d.x = w + 10;
-          }}
-          ctx.stroke();
-
-          if (now >= finaleNextEvent) {{
-            triggerStormFlash(now);
-            finaleNextEvent = now + 2600 + Math.random() * 1800;
-          }}
-          if (finaleBolt && now < finaleBolt.until) {{
-            ctx.strokeStyle = 'rgba(232, 241, 255, 0.85)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            finaleBolt.pts.forEach((pt, idx) => {{
-              if (idx === 0) ctx.moveTo(pt[0], pt[1]);
-              else ctx.lineTo(pt[0], pt[1]);
-            }});
-            ctx.stroke();
-          }}
-        }}
-      }}
-
-      finaleRaf = requestAnimationFrame(step);
-    }}
-
-    function changerSlide(delta) {{
-      const cible = index + delta;
-      if (cible < 0 || cible > indexFin) return;
-      afficherSlide(cible, delta);
-    }}
-
-    function allerEtape(i) {{
-      if (i < 0 || i >= totalEtapes) return;
-      afficherSlide(i, i >= index ? 1 : -1);
-    }}
-
-    function recommencerRewind() {{
-      afficherSlide(0, -1);
-    }}
-
-    function fermerRewind() {{
-      window.close();
-      setTimeout(() => {{
-        window.location.href = 'rewind_rapport.html';
-      }}, 120);
-    }}
-
-    document.addEventListener('keydown', (e) => {{
-      if (e.key === 'ArrowRight') changerSlide(1);
-      if (e.key === 'ArrowLeft') changerSlide(-1);
-    }});
-
-    majControles();
-    animerBarres(slides[0]);
-    majFinaleAnimation(index === indexFin);
-  </script>
-</body>
-</html>
-"""
+    return _rendre_template("rewind.html", {
+        "LANG": html.escape(langue),
+        "THEME_CSS": generer_variables_theme_css(),
+        "DOTS_HTML": dots_html,
+        "SLIDES_HTML": "".join(slides),
+        "BTN_PREV": html.escape(tr(catalogue, langue, "rewind_btn_prev")),
+        "BTN_NEXT": html.escape(tr(catalogue, langue, "rewind_btn_next")),
+        "BTN_DASHBOARD": html.escape(tr(catalogue, langue, "rewind_btn_dashboard")),
+        "NB_ETAPES": str(nb_etapes),
+        "RW_I18N_JSON": _json_pour_script(rw_i18n),
+    })
 
 def analyser_interactions(hist_inter, noms_joueurs, noms_amis, catalogue=None, langue="fr", amis_set=None, amis_uniquement=False, top_n=5):
     cat = catalogue if isinstance(catalogue, dict) else LANGUES_DEFAUT
@@ -4314,6 +2347,8 @@ def generer_rewind(afficher_console=True):
             noms_amis,
             catalogue=catalogue,
             langue=langue,
+            amis_set=amis_set,
+            amis_uniquement=amis_uniquement,
             top_n=top_n,
         )
         if mods["interactions"]
@@ -4334,8 +2369,7 @@ def generer_rewind(afficher_console=True):
         _imprimer_sur(texte_brut.rstrip())
 
     if exp["txt"]:
-        with open(FICHIER_RAPPORT_TXT, "w", encoding="utf-8") as f:
-            f.write(texte_brut)
+        ecrire_texte_atomique(FICHIER_RAPPORT_TXT, texte_brut)
 
     rewind_dispo, date_loc, date_cible = est_rewind_interactif_actif(config, raw_avtr, raw_mondes, raw_joueurs, raw_inter)
 
@@ -4351,8 +2385,7 @@ def generer_rewind(afficher_console=True):
             date_cible,
             data_inter=data_inter,
         )
-        with open(FICHIER_REWIND_INTERACTIF, "w", encoding="utf-8") as f:
-            f.write(page_rewind)
+        ecrire_texte_atomique(FICHIER_REWIND_INTERACTIF, page_rewind)
 
     if exp["html"]:
         nb_amis = len(noms_amis) if isinstance(noms_amis, (dict, list)) else 0
@@ -4368,8 +2401,7 @@ def generer_rewind(afficher_console=True):
             data_inter=data_inter,
             nb_amis=nb_amis,
         )
-        with open(FICHIER_RAPPORT_HTML, "w", encoding="utf-8") as f:
-            f.write(page_html)
+        ecrire_texte_atomique(FICHIER_RAPPORT_HTML, page_html)
 
 
 if __name__ == "__main__":

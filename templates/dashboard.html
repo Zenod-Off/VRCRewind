@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="vrcrewind.ico">
+  <title>VRCRewind — {{TITRE_PERIODE}}</title>
+  <style>
+{{THEME_CSS}}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(65% 38% at 18% 0%, var(--bg-glow-cool), transparent 65%),
+        radial-gradient(55% 34% at 86% 100%, var(--bg-glow-warm), transparent 65%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 340px);
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 26px 18px 56px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .brand h1 { margin: 0; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); }
+    .brand p { margin: 3px 0 0; color: var(--muted); font-size: 0.85rem; }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge-periode {
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      color: var(--text-soft);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+    .btn-rewind {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      text-decoration: none;
+      padding: 6px 15px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      border: 1px solid var(--btn-primary-border);
+    }
+    .btn-rewind:hover {
+      background: var(--btn-primary-bg-hover);
+      color: var(--btn-primary-text);
+      border-color: var(--btn-primary-border);
+    }
+    .badge-update {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-pill-text);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+    .badge-update:hover { border-color: var(--accent); color: var(--text); }
+    .btn-help {
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+    .btn-help:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--btn-sec-bg-hover);
+    }
+    .cfg-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 12px;
+      align-items: center;
+      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 11px 14px;
+      margin-bottom: 16px;
+      font-size: 0.84rem;
+      color: var(--text-soft);
+    }
+    .cfg-bar label { display: inline-flex; align-items: center; gap: 6px; }
+    .cfg-bar select, .cfg-bar input[type="text"], .cfg-bar input[type="number"] {
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .cfg-bar input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+    .cfg-bar button {
+      background: var(--btn-primary-bg);
+      border: 1px solid var(--btn-primary-border);
+      color: var(--btn-primary-text);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cfg-bar button:hover:not(:disabled) {
+      background: var(--btn-primary-bg-hover);
+      color: var(--btn-primary-text);
+    }
+    .cfg-bar button.btn-secondary, .empty-friends-actions button.btn-secondary {
+      background: var(--btn-sec-bg);
+      border: 1px solid var(--card-border);
+      color: var(--btn-sec-text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cfg-bar button.btn-secondary:hover:not(:disabled), .empty-friends-actions button.btn-secondary:hover:not(:disabled) {
+      background: var(--btn-sec-bg-hover);
+      border-color: var(--border-strong);
+      color: var(--btn-sec-hover-text);
+    }
+    .cfg-bar button.btn-subtle {
+      background: transparent;
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .cfg-bar button.btn-subtle:hover:not(:disabled) {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+    }
+    .cfg-bar button:disabled {
+      opacity: 0.52;
+      cursor: default;
+    }
+    .friends-badge {
+      color: var(--text-soft);
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .cfg-status { color: var(--muted); margin-left: auto; font-size: 0.8rem; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 780px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 460px) {
+      .kpis { grid-template-columns: 1fr; }
+    }
+    .kpi {
+      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 14px 16px 13px;
+      text-align: left;
+      min-width: 0;
+    }
+    .kpi-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .kpi-label {
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-ratio {
+      color: var(--subtle);
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .kpi-num {
+      display: block;
+      font-size: 1.72rem;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .kpi-sub {
+      margin: 5px 0 11px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-meter {
+      height: 3px;
+      background: var(--track-bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .kpi-meter-fill {
+      height: 100%;
+      background: var(--meter-fill);
+      border-radius: 999px;
+    }
+    .kpi-meter-fill.is-accent { background: var(--step-active); }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .tab:hover { color: var(--text); border-color: var(--border-strong); }
+    .tab.active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--text); }
+    .card {
+      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+    .card h3 {
+      margin: 0 0 11px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .two-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+    .bar-row { margin-bottom: 11px; }
+    .bar-row:last-child { margin-bottom: 0; }
+    .bar-head { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-bottom: 5px; }
+    .rank { color: var(--subtle); font-weight: 700; min-width: 22px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+    .name { flex: 1; font-weight: 500; word-break: break-word; color: var(--text); }
+    .avatar-link, .entity-link { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border-dotted); }
+    .avatar-link:hover, .entity-link:hover { color: var(--link-hover); border-bottom-color: var(--link-hover-underline); }
+    .aka { color: var(--muted); font-size: 0.78rem; font-weight: 400; margin-left: 4px; }
+    .fav-btn {
+      background: transparent;
+      border: none;
+      color: var(--subtle);
+      cursor: pointer;
+      font-size: 0.96rem;
+      line-height: 1;
+      padding: 0 2px;
+    }
+    .fav-btn:hover { color: var(--text); }
+    .fav-btn.active { color: var(--prism-amber); }
+    .empty-friends-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .empty-friends-title { margin: 0 0 6px; font-weight: 600; color: var(--text); }
+    .empty-friends-box .muted { margin: 0 0 12px; font-size: 0.86rem; }
+    .empty-friends-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .val { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.84rem; white-space: nowrap; }
+    .bar-track { height: 6px; background: var(--track-bg); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .c-purple, .c-green, .c-amber, .c-rose { background: var(--bar-primary); }
+    .c-cyan { background: var(--bar-secondary); }
+    .tag {
+      display: inline-block;
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.74rem;
+      margin-left: 4px;
+    }
+    .muted { color: var(--muted); }
+    .hidden { display: none; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--modal-backdrop);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 999;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 20px 22px;
+    }
+    .modal-card h3 {
+      margin: 0 0 10px;
+      font-size: 1.04rem;
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: -0.01em;
+    }
+    .modal-warn {
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text-soft);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .modal-field { margin-bottom: 12px; }
+    .modal-field label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 0.82rem;
+      color: var(--text-soft);
+    }
+    .modal-field input, .modal-field select {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 0.88rem;
+    }
+    .modal-status {
+      min-height: 1.2em;
+      margin: 8px 0 12px;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+    .modal-status.err { color: var(--status-err); }
+    .modal-status.ok { color: var(--status-ok); }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .modal-actions button {
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal-actions .btn-primary {
+      background: var(--btn-primary-bg);
+      border: 1px solid var(--btn-primary-border);
+      color: var(--btn-primary-text);
+      font-weight: 700;
+    }
+    .modal-actions .btn-primary:hover:not(:disabled) {
+      background: var(--btn-primary-bg-hover);
+      color: var(--btn-primary-text);
+    }
+    .modal-actions .btn-cancel {
+      background: var(--btn-sec-bg);
+      border: 1px solid var(--card-border);
+      color: var(--btn-sec-text);
+    }
+    .modal-actions .btn-cancel:hover:not(:disabled) {
+      background: var(--btn-sec-bg-hover);
+      border-color: var(--border-strong);
+      color: var(--btn-sec-hover-text);
+    }
+    .modal-card.modal-wide { max-width: 520px; }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .modal-head h3 { margin: 0; }
+    .friends-option {
+      background: var(--option-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .friends-option h4 {
+      margin: 0 0 4px;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+    .friends-option p {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.42;
+    }
+    .friends-option p:last-child { margin-bottom: 0; }
+    .friends-opt-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .friends-opt-actions button {
+      background: var(--btn-sec-bg);
+      border: 1px solid var(--card-border);
+      color: var(--btn-sec-text);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .friends-opt-actions button:hover:not(:disabled) {
+      background: var(--btn-sec-bg-hover);
+      border-color: var(--border-strong);
+      color: var(--btn-sec-hover-text);
+    }
+    .friends-opt-actions button.btn-primary {
+      background: var(--btn-primary-bg);
+      border-color: var(--btn-primary-border);
+      color: var(--btn-primary-text);
+      font-weight: 700;
+    }
+    .friends-opt-actions button.btn-primary:hover:not(:disabled) {
+      background: var(--btn-primary-bg-hover);
+      color: var(--btn-primary-text);
+    }
+    .friends-opt-actions button.btn-subtle {
+      background: transparent;
+      border-color: var(--card-border);
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .friends-opt-actions button.btn-subtle:hover:not(:disabled) {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>VRCRewind</h1>
+        <p>{{GENERATED_ON}}</p>
+      </div>
+      <div class="header-right">
+        <a id="updateBadge" class="badge-update hidden" href="#" target="_blank" rel="noopener noreferrer"></a>
+        <div class="badge-periode">{{PERIOD_BADGE}}</div>
+        {{BOUTON_REWIND}}
+        <button type="button" id="helpBtn" class="btn-help" title="{{BTN_HELP_TITLE}}" aria-label="{{BTN_HELP_TITLE}}" onclick="ouvrirModalAide()">?</button>
+      </div>
+    </header>
+
+    <div class="cfg-bar">
+      <label>{{CFG_LANG_LABEL}}
+        <select id="cfgLangue">
+          <option value="fr" {{LANG_FR_SELECTED}}>FR</option>
+          <option value="en" {{LANG_EN_SELECTED}}>EN</option>
+        </select>
+      </label>
+      <label>{{CFG_PERIOD_LABEL}}
+        <input id="cfgPeriode" type="text" value="{{PERIODE_VAL}}" placeholder="{{CFG_PERIOD_PLACEHOLDER}}" style="width:110px;">
+      </label>
+      <label>{{CFG_TOPN_LABEL}}
+        <input id="cfgTopN" type="number" min="1" step="1" value="{{TOPN_VAL}}" style="width:68px;">
+      </label>
+      <label>
+        <input id="cfgAmisUniquement" type="checkbox" {{AMIS_CHECKED}}> {{CFG_FRIENDS_ONLY}}
+      </label>
+      <button type="button" onclick="appliquerConfig()">{{CFG_APPLY}}</button>
+      <button type="button" id="steamvrBtn" class="btn-secondary hidden" onclick="basculerSteamvrAutolaunch()"></button>
+      <button type="button" id="manageFriendsBtn" class="btn-secondary" onclick="ouvrirModalAmis()">{{BTN_MANAGE_FRIENDS}}</button>
+      <button type="button" id="scanLogsBtn" class="btn-subtle" title="{{BTN_SCAN_LOGS_TITLE}}" onclick="analyserLogsLocaux()">{{BTN_SCAN_LOGS}}</button>
+      <input id="vrcxFileInput" type="file" accept=".sqlite3,.sqlite,.db" class="hidden" onchange="importerFichierSqlite(this)">
+      <span class="cfg-status" id="cfgStatus"></span>
+    </div>
+
+    <div class="kpis">
+{{KPI_AVATARS}}
+{{KPI_MONDES}}
+{{KPI_JOUEURS}}
+{{KPI_INTER}}
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="filtrer('all', this)">{{TAB_ALL}}</button>
+      <button class="tab" onclick="filtrer('avatars', this)">{{TAB_AVATARS}}</button>
+      <button class="tab" onclick="filtrer('mondes', this)">{{TAB_MONDES}}</button>
+      <button class="tab" onclick="filtrer('joueurs', this)">{{TAB_JOUEURS}}</button>
+      <button class="tab" onclick="filtrer('interactions', this)">{{TAB_INTERACTIONS}}</button>
+    </div>
+
+    {{SECTIONS_HTML}}
+  </div>
+
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" onclick="if (event.target === this) fermerModalAide()">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="helpModalTitle">{{HELP_MODAL_TITLE}}</h3>
+      </div>
+
+      <div class="friends-option">
+        <h4>{{HELP_MANUAL_TITLE}}</h4>
+        <p>{{HELP_MANUAL_DESC}}</p>
+      </div>
+
+      <div class="friends-option">
+        <h4>{{HELP_REALTIME_TITLE}}</h4>
+        <p>{{HELP_REALTIME_DESC}}</p>
+      </div>
+
+      <div class="friends-option">
+        <h4>{{HELP_FILTERS_TITLE}}</h4>
+        <p>{{HELP_FILTERS_DESC}}</p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="fermerModalAide()">{{BTN_CLOSE}}</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="friendsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="friendsModalTitle" onclick="if (event.target === this) fermerModalAmis()">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="friendsModalTitle">{{FRIENDS_MODAL_TITLE}}</h3>
+        <span class="friends-badge" id="friendsModalCount">{{FRIENDS_COUNT_BADGE}}</span>
+      </div>
+
+      <div class="friends-option">
+        <h4>{{FRIENDS_OPT_MANUAL_TITLE}}</h4>
+        <p>{{FRIENDS_OPT_MANUAL_DESC}}</p>
+      </div>
+
+      <div class="friends-option">
+        <h4>{{FRIENDS_OPT_VRCX_TITLE}}</h4>
+        <p>{{FRIENDS_OPT_VRCX_DESC}}</p>
+        <div class="friends-opt-actions">
+          <button type="button" class="btn-primary" onclick="importerVrcx()">{{BTN_IMPORT_VRCX}}</button>
+          <button type="button" class="btn-subtle" title="{{BTN_PICK_SQLITE_TITLE}}" onclick="ouvrirSelecteurSqlite()">{{BTN_PICK_SQLITE_FULL}}</button>
+        </div>
+      </div>
+
+      <div class="friends-option">
+        <h4>{{FRIENDS_OPT_API_TITLE}}</h4>
+        <p>{{FRIENDS_OPT_API_DESC}}</p>
+        <div class="friends-opt-actions">
+          <button type="button" onclick="ouvrirModalVrchatDepuisAmis()">{{BTN_SYNC_VRCHAT}}</button>
+        </div>
+      </div>
+
+      <div id="friendsModalStatus" class="modal-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="fermerModalAmis()">{{BTN_CLOSE}}</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="vrcSyncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vrcModalTitle">
+    <div class="modal-card">
+      <h3 id="vrcModalTitle">{{VRC_MODAL_TITLE}}</h3>
+      <p class="modal-warn">{{VRC_MODAL_WARNING}}</p>
+      <form id="vrcSyncForm" autocomplete="off" onsubmit="soumettreSyncVrchat(event)">
+        <div id="vrcStepCreds">
+          <div class="modal-field">
+            <label for="vrcUsername">{{VRC_LABEL_USER}}</label>
+            <input id="vrcUsername" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="modal-field">
+            <label for="vrcPassword">{{VRC_LABEL_PASS}}</label>
+            <input id="vrcPassword" type="password" autocomplete="new-password">
+          </div>
+        </div>
+        <div id="vrcStep2fa" class="hidden">
+          <div class="modal-field">
+            <label for="vrc2faMethod">{{VRC_LABEL_2FA_METHOD}}</label>
+            <select id="vrc2faMethod">
+              <option value="totp">{{VRC_2FA_TOTP}}</option>
+              <option value="emailOtp">{{VRC_2FA_EMAILOTP}}</option>
+              <option value="otp">{{VRC_2FA_OTP}}</option>
+            </select>
+          </div>
+          <div class="modal-field">
+            <label for="vrc2faCode">{{VRC_LABEL_2FA_CODE}}</label>
+            <input id="vrc2faCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+          </div>
+        </div>
+        <div id="vrcModalStatus" class="modal-status"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" onclick="fermerModalVrchat()">{{VRC_BTN_CANCEL}}</button>
+          <button type="submit" id="vrcSubmitBtn" class="btn-primary">{{VRC_BTN_SYNC}}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const I18N = {{I18N_JSON}};
+
+    function filtrer(cat, btn) {
+      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.card').forEach(card => {
+        if (cat === 'all' || card.dataset.cat === cat) {
+          card.classList.remove('hidden');
+        } else {
+          card.classList.add('hidden');
+        }
+      });
+    }
+
+    function majCompteurAmis(total) {
+      if (!Number.isInteger(total)) return;
+      const btn = document.getElementById('manageFriendsBtn');
+      if (btn) {
+        btn.textContent = I18N.btn_manage_friends.replace('{n}', String(total));
+      }
+      const modalBadge = document.getElementById('friendsModalCount');
+      if (modalBadge) {
+        modalBadge.textContent = I18N.friends_count_badge.replace('{n}', String(total));
+      }
+    }
+
+    function _majStatusAmisModal(texte, classe) {
+      const el = document.getElementById('friendsModalStatus');
+      if (!el) return;
+      el.textContent = texte || '';
+      el.className = 'modal-status' + (classe ? ' ' + classe : '');
+    }
+
+    function ouvrirModalAmis() {
+      _majStatusAmisModal('', '');
+      document.getElementById('friendsModal').classList.remove('hidden');
+    }
+
+    function fermerModalAmis() {
+      document.getElementById('friendsModal').classList.add('hidden');
+    }
+
+    function ouvrirModalAide() {
+      const modal = document.getElementById('helpModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function fermerModalAide() {
+      const modal = document.getElementById('helpModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function _plurielScan(n, sg, pl) {
+      return (Number(n) === 1 ? sg : pl).replace('{n}', String(n));
+    }
+
+    function _rechargerDashboard() {
+      const base = window.location.pathname || 'rewind_rapport.html';
+      window.location.replace(base + '?_t=' + Date.now());
+    }
+
+    function _nettoyerUrlCacheBust() {
+      try {
+        if (window.location.search && window.location.search.indexOf('_t=') !== -1) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      } catch (_) {}
+    }
+
+    async function analyserLogsLocaux() {
+      const btn = document.getElementById('scanLogsBtn');
+      const statusEl = document.getElementById('cfgStatus');
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = I18N.scan_logs_running;
+      let doitRecharger = false;
+      try {
+        const res = await fetch('/api/logs/scan', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+
+        const totalAjouts = Number(data.total_ajouts || 0);
+        const logsScannes = Number(data.logs_scannes || 0);
+        const logsIgnores = Number(data.logs_ignores || 0);
+        let msg = '';
+
+        if (totalAjouts > 0) {
+          const entriesTxt = _plurielScan(totalAjouts, I18N.scan_logs_entry_sg, I18N.scan_logs_entry_pl);
+          const filesTxt = _plurielScan(logsScannes, I18N.scan_logs_file_sg, I18N.scan_logs_file_pl);
+          msg = I18N.scan_logs_added
+            .replace('{entries}', entriesTxt)
+            .replace('{files}', filesTxt);
+          doitRecharger = true;
+        } else if (logsScannes > 0) {
+          const filesTxt = _plurielScan(logsScannes, I18N.scan_logs_file_sg, I18N.scan_logs_file_pl);
+          msg = I18N.scan_logs_no_new.replace('{files}', filesTxt);
+          doitRecharger = true;
+        } else if (logsIgnores > 0) {
+          const filesTxt = _plurielScan(logsIgnores, I18N.scan_logs_file_sg, I18N.scan_logs_file_pl);
+          msg = I18N.scan_logs_uptodate.replace('{files}', filesTxt);
+        } else {
+          msg = I18N.scan_logs_none_found;
+        }
+
+        if (statusEl) statusEl.textContent = msg;
+        if (doitRecharger) {
+          try {
+            sessionStorage.setItem('vrcrewind_flash_status', msg);
+          } catch (_) {}
+          setTimeout(() => _rechargerDashboard(), 250);
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
+      } finally {
+        if (btn && !doitRecharger) btn.disabled = false;
+      }
+    }
+
+    function _restaurerFlashStatus() {
+      try {
+        const msg = sessionStorage.getItem('vrcrewind_flash_status');
+        if (msg) {
+          sessionStorage.removeItem('vrcrewind_flash_status');
+          const statusEl = document.getElementById('cfgStatus');
+          if (statusEl) statusEl.textContent = msg;
+        }
+      } catch (_) {}
+    }
+
+    function ouvrirModalVrchatDepuisAmis() {
+      fermerModalAmis();
+      ouvrirModalVrchat();
+    }
+
+    function libelleMethode2fa(m) {
+      const cle = String(m || '').trim().toLowerCase();
+      if (cle === 'totp') return I18N.vrc_2fa_label_totp;
+      if (cle === 'otp') return I18N.vrc_2fa_label_otp;
+      if (cle === 'emailotp') return I18N.vrc_2fa_label_emailotp;
+      return String(m || '');
+    }
+
+    async function appliquerConfig() {
+      const statusEl = document.getElementById('cfgStatus');
+      const topNVal = parseInt(document.getElementById('cfgTopN').value, 10);
+      const payload = {
+        langue: document.getElementById('cfgLangue').value,
+        periode: document.getElementById('cfgPeriode').value.trim() || null,
+        amis_uniquement: document.getElementById('cfgAmisUniquement').checked,
+        top_n: Number.isInteger(topNVal) && topNVal > 0 ? topNVal : 5
+      };
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
+        statusEl.textContent = '';
+        _rechargerDashboard();
+      } catch (err) {
+        statusEl.textContent = 'Erreur (' + err.message + ')';
+      }
+    }
+
+    function desactiverFiltreAmis() {
+      const chk = document.getElementById('cfgAmisUniquement');
+      if (chk) chk.checked = false;
+      appliquerConfig();
+    }
+
+    async function basculerAmi(btn) {
+      const statusEl = document.getElementById('cfgStatus');
+      const userId = btn.dataset.userId || '';
+      const username = btn.dataset.username || '';
+      if (!userId) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/amis/toggle', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: userId, username: username })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        const actif = Boolean(data.est_ami);
+        document.querySelectorAll('.fav-btn').forEach(el => {
+          if (el.dataset.userId === userId) {
+            el.classList.toggle('active', actif);
+            el.textContent = actif ? '★' : '☆';
+            el.setAttribute('aria-pressed', actif ? 'true' : 'false');
+            el.title = actif ? I18N.fav_remove_title : I18N.fav_add_title;
+          }
+        });
+        majCompteurAmis(data.total_amis);
+        statusEl.textContent = (actif ? I18N.fav_added_status : I18N.fav_removed_status)
+          .replace('{n}', String(data.total_amis));
+        const chkAmis = document.getElementById('cfgAmisUniquement');
+        if (chkAmis && chkAmis.checked) {
+          setTimeout(() => _rechargerDashboard(), 200);
+        }
+      } catch (err) {
+        statusEl.textContent = 'Erreur (' + err.message + ')';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function ouvrirSelecteurSqlite() {
+      const inp = document.getElementById('vrcxFileInput');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    }
+
+    async function importerVrcx() {
+      const statusEl = document.getElementById('cfgStatus');
+      statusEl.textContent = I18N.vrcx_importing;
+      _majStatusAmisModal(I18N.vrcx_importing, '');
+      try {
+        const res = await fetch('/api/amis/import-vrcx', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        const data = await res.json();
+        if (res.status === 404 && data.code === 'vrcx_not_found') {
+          statusEl.textContent = I18N.vrcx_not_found_status;
+          _majStatusAmisModal(I18N.vrcx_not_found_status, 'err');
+          ouvrirSelecteurSqlite();
+          return;
+        }
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        majCompteurAmis(data.total_amis);
+        const msg = I18N.vrcx_imported_status
+          .replace('{ajoutes}', String(data.ajoutes))
+          .replace('{total}', String(data.total_amis));
+        statusEl.textContent = msg;
+        _majStatusAmisModal(msg, 'ok');
+        setTimeout(() => _rechargerDashboard(), 350);
+      } catch (err) {
+        const msgErr = 'Erreur (' + err.message + ')';
+        statusEl.textContent = msgErr;
+        _majStatusAmisModal(msgErr, 'err');
+      }
+    }
+
+    async function importerFichierSqlite(input) {
+      const file = input && input.files ? input.files[0] : null;
+      if (!file) return;
+      const statusEl = document.getElementById('cfgStatus');
+      statusEl.textContent = I18N.vrcx_importing;
+      _majStatusAmisModal(I18N.vrcx_importing, '');
+      try {
+        const res = await fetch('/api/amis/import-vrcx', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        majCompteurAmis(data.total_amis);
+        const msg = I18N.vrcx_imported_status
+          .replace('{ajoutes}', String(data.ajoutes))
+          .replace('{total}', String(data.total_amis));
+        statusEl.textContent = msg;
+        _majStatusAmisModal(msg, 'ok');
+        setTimeout(() => _rechargerDashboard(), 350);
+      } catch (err) {
+        const msgErr = 'Erreur (' + err.message + ')';
+        statusEl.textContent = msgErr;
+        _majStatusAmisModal(msgErr, 'err');
+      } finally {
+        input.value = '';
+      }
+    }
+
+    let vrcSessionToken = null;
+
+    function _majStatusModal(texte, classe) {
+      const el = document.getElementById('vrcModalStatus');
+      if (!el) return;
+      el.textContent = texte || '';
+      el.className = 'modal-status' + (classe ? ' ' + classe : '');
+    }
+
+    function _resetChampsModal() {
+      const u = document.getElementById('vrcUsername');
+      const p = document.getElementById('vrcPassword');
+      const c = document.getElementById('vrc2faCode');
+      if (u) u.value = '';
+      if (p) p.value = '';
+      if (c) c.value = '';
+      document.getElementById('vrcStepCreds').classList.remove('hidden');
+      document.getElementById('vrcStep2fa').classList.add('hidden');
+      document.getElementById('vrcSubmitBtn').textContent = I18N.vrc_btn_sync;
+      document.getElementById('vrcSubmitBtn').disabled = false;
+      _majStatusModal('', '');
+    }
+
+    function ouvrirModalVrchat() {
+      vrcSessionToken = null;
+      _resetChampsModal();
+      document.getElementById('vrcSyncModal').classList.remove('hidden');
+      const u = document.getElementById('vrcUsername');
+      if (u) u.focus();
+    }
+
+    async function fermerModalVrchat() {
+      const tok = vrcSessionToken;
+      vrcSessionToken = null;
+      _resetChampsModal();
+      document.getElementById('vrcSyncModal').classList.add('hidden');
+      if (tok) {
+        try {
+          await fetch('/api/amis/sync-vrchat/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_token: tok })
+          });
+        } catch (_) {}
+      }
+    }
+
+    async function soumettreSyncVrchat(ev) {
+      ev.preventDefault();
+      const submitBtn = document.getElementById('vrcSubmitBtn');
+      const statusBar = document.getElementById('cfgStatus');
+      submitBtn.disabled = true;
+      _majStatusModal(I18N.vrc_syncing, '');
+
+      try {
+        let res;
+        if (!vrcSessionToken) {
+          const username = (document.getElementById('vrcUsername').value || '').trim();
+          const password = document.getElementById('vrcPassword').value || '';
+          document.getElementById('vrcPassword').value = '';
+          res = await fetch('/api/amis/sync-vrchat', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: username, password: password })
+          });
+        } else {
+          const code = (document.getElementById('vrc2faCode').value || '').trim();
+          const method = document.getElementById('vrc2faMethod').value || 'totp';
+          res = await fetch('/api/amis/sync-vrchat/2fa', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_token: vrcSessionToken, code: code, method: method })
+          });
+        }
+
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (res.status === 410 || data.code === 'too_many_2fa_attempts') {
+            vrcSessionToken = null;
+            document.getElementById('vrcStepCreds').classList.remove('hidden');
+            document.getElementById('vrcStep2fa').classList.add('hidden');
+            submitBtn.textContent = I18N.vrc_btn_sync;
+          }
+          throw new Error(data.error || ('HTTP ' + res.status));
+        }
+
+        if (data.requires_2fa) {
+          vrcSessionToken = data.session_token;
+          const sel = document.getElementById('vrc2faMethod');
+          if (sel && Array.isArray(data.methods) && data.methods.length > 0) {
+            sel.innerHTML = '';
+            data.methods.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = m;
+              opt.textContent = libelleMethode2fa(m);
+              sel.appendChild(opt);
+            });
+          }
+          document.getElementById('vrcStepCreds').classList.add('hidden');
+          document.getElementById('vrcStep2fa').classList.remove('hidden');
+          submitBtn.textContent = I18N.vrc_btn_verify_2fa;
+          _majStatusModal(I18N.vrc_2fa_prompt, '');
+          const codeInp = document.getElementById('vrc2faCode');
+          if (codeInp) {
+            codeInp.value = '';
+            codeInp.focus();
+          }
+          return;
+        }
+
+        vrcSessionToken = null;
+        majCompteurAmis(data.total_amis);
+        const msgOk = I18N.vrc_synced_status
+          .replace('{ajoutes}', String(data.ajoutes))
+          .replace('{total}', String(data.total_amis));
+        _majStatusModal(msgOk, 'ok');
+        if (statusBar) statusBar.textContent = msgOk;
+        setTimeout(() => {
+          _resetChampsModal();
+          document.getElementById('vrcSyncModal').classList.add('hidden');
+          _rechargerDashboard();
+        }, 450);
+      } catch (err) {
+        _majStatusModal(err.message || String(err), 'err');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    let etatSteamvrActuel = null;
+
+    function _majBoutonSteamvr(statut) {
+      const btn = document.getElementById('steamvrBtn');
+      if (!btn || !statut) return;
+      etatSteamvrActuel = statut;
+      btn.classList.remove('hidden');
+      if (!statut.steamvr_detecte) {
+        btn.textContent = I18N.steamvr_btn_unavail;
+        btn.disabled = true;
+        btn.title = 'SteamVR / OpenVR non détecté';
+      } else if (statut.chemin_deplace) {
+        btn.textContent = I18N.steamvr_btn_moved;
+        btn.disabled = !statut.exe_existe;
+        btn.title = statut.exe_path || '';
+      } else if (statut.actif) {
+        btn.textContent = I18N.steamvr_btn_on;
+        btn.disabled = false;
+        btn.title = statut.manifest_path || '';
+      } else {
+        btn.textContent = I18N.steamvr_btn_off;
+        btn.disabled = !statut.exe_existe;
+        btn.title = statut.exe_existe ? (statut.exe_path || '') : 'VRCRewind_Tracker.exe introuvable';
+      }
+    }
+
+    async function chargerEtatSteamvr() {
+      try {
+        const res = await fetch('/api/steamvr/autolaunch', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.ok && data.statut) {
+          _majBoutonSteamvr(data.statut);
+        }
+      } catch (_) {}
+    }
+
+    async function basculerSteamvrAutolaunch() {
+      const btn = document.getElementById('steamvrBtn');
+      const statusEl = document.getElementById('cfgStatus');
+      if (!btn) return;
+      btn.disabled = true;
+      const action = (etatSteamvrActuel && etatSteamvrActuel.chemin_deplace) ? 'register' : 'toggle';
+      try {
+        const res = await fetch('/api/steamvr/autolaunch', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: action })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        _majBoutonSteamvr(data.statut);
+        if (statusEl) {
+          statusEl.textContent = data.statut.actif ? I18N.steamvr_status_on : I18N.steamvr_status_off;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
+        if (etatSteamvrActuel) _majBoutonSteamvr(etatSteamvrActuel);
+      }
+    }
+
+    async function chargerEtatMiseAJour() {
+      try {
+        const res = await fetch('/api/update-status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const badge = document.getElementById('updateBadge');
+        if (badge && data && data.ok && data.disponible && data.url && data.version_distante) {
+          badge.href = data.url;
+          badge.textContent = I18N.update_badge_label.replace('{version}', String(data.version_distante));
+          badge.classList.remove('hidden');
+        }
+      } catch (_) {}
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const vrcModal = document.getElementById('vrcSyncModal');
+      if (vrcModal && !vrcModal.classList.contains('hidden')) {
+        fermerModalVrchat();
+        return;
+      }
+      const friendsModal = document.getElementById('friendsModal');
+      if (friendsModal && !friendsModal.classList.contains('hidden')) {
+        fermerModalAmis();
+        return;
+      }
+      const helpModal = document.getElementById('helpModal');
+      if (helpModal && !helpModal.classList.contains('hidden')) {
+        fermerModalAide();
+      }
+    });
+
+    _nettoyerUrlCacheBust();
+    _restaurerFlashStatus();
+    chargerEtatSteamvr();
+    chargerEtatMiseAJour();
+  </script>
+</body>
+</html>

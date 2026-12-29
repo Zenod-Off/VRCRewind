@@ -7,25 +7,28 @@ import sys
 import tempfile
 import threading
 import webbrowser
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlparse
 
 from rewind import (
     APP_VERSION,
-    DOSSIER_SCRIPT,
-    FICHIER_CONFIG,
-    FICHIER_NOMS_AMIS,
     charger_config,
-    charger_json,
-    sauvegarder_json,
     generer_rewind,
     verifier_mise_a_jour_github,
 )
 from steamvr_autolaunch import (
     ErreurSteamVR,
-    verifier_autolaunch,
-    enregistrer_autolaunch,
     desenregistrer_autolaunch,
+    enregistrer_autolaunch,
+    verifier_autolaunch,
+)
+from storage import (
+    DOSSIER_SCRIPT,
+    FICHIER_CONFIG,
+    FICHIER_NOMS_AMIS,
+    charger_json,
+    sauvegarder_json,
+    verrou_donnees,
 )
 from vrc_api_sync import ErreurVRChatAPI, GestionnaireSessions2FA
 from vrc_tracker import rattraper_logs_vrchat
@@ -34,7 +37,14 @@ PORT = 8765
 MAX_IMPORT_SQLITE_OCTETS = 512 * 1024 * 1024
 ENTETE_SQLITE = b"SQLite format 3\x00"
 RE_USR_ID = re.compile(r"^usr_[a-zA-Z0-9-]+$")
-VERROU_ECRITURE = threading.Lock()
+FICHIERS_STATIQUES_AUTORISES = {
+    "/": "/rewind_rapport.html",
+    "/rewind_rapport.html": "/rewind_rapport.html",
+    "/rewind_interactif.html": "/rewind_interactif.html",
+    "/vrcrewind.ico": "/vrcrewind.ico",
+    "/favicon.ico": "/vrcrewind.ico",
+}
+
 GESTIONNAIRE_VRC_2FA = GestionnaireSessions2FA()
 _VERROU_UPDATE = threading.Lock()
 _ETAT_UPDATE = {
@@ -44,6 +54,24 @@ _ETAT_UPDATE = {
     "version_distante": None,
     "url": None,
 }
+
+
+def _securiser_flux_console():
+    """Initialise stdout/stderr en UTF-8 avant pywebview (webview.http ouvre os.devnull en cp1252)."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    elif hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    elif hasattr(sys.stderr, "reconfigure"):
+        try:
+            sys.stderr.reconfigure(errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
 
 
 def lancer_check_update_demarrage(config=None, opener=None, timeout=3.0, asynchrone=True):
@@ -75,41 +103,19 @@ def lancer_check_update_demarrage(config=None, opener=None, timeout=3.0, asynchr
     return True
 
 
-def _securiser_flux_console():
-    """Garantit des flux stdout/stderr UTF-8 sûrs (évite le devnull cp1252 ouvert par pywebview)."""
-    if sys.stdout is None:
-        sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
-    elif hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(errors="replace")
-        except Exception:
-            pass
-    if sys.stderr is None:
-        sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
-    elif hasattr(sys.stderr, "reconfigure"):
-        try:
-            sys.stderr.reconfigure(errors="replace")
-        except Exception:
-            pass
-
-
 def scanner_logs_locaux(config=None, dossier_logs=None, regenerer=True):
-    with VERROU_ECRITURE:
+    with verrou_donnees():
         cfg = config if isinstance(config, dict) else charger_config()
         bilan = rattraper_logs_vrchat(config=cfg, dossier_logs=dossier_logs)
-        ajouts_bruts = (
-            bilan.get("ajouts")
-            if isinstance(bilan, dict) and isinstance(bilan.get("ajouts"), dict)
-            else {}
-        )
+        ajouts_bruts = bilan.get("ajouts", {})
         ajouts = {
             "avatars": int(ajouts_bruts.get("avatars", 0) or 0),
             "mondes": int(ajouts_bruts.get("mondes", 0) or 0),
             "joueurs": int(ajouts_bruts.get("joueurs", 0) or 0),
             "interactions": int(ajouts_bruts.get("interactions", 0) or 0),
         }
-        logs_scannes = int((bilan or {}).get("logs_scannes", 0) or 0)
-        logs_ignores = int((bilan or {}).get("logs_ignores", 0) or 0)
+        logs_scannes = int(bilan.get("logs_scannes", 0) or 0)
+        logs_ignores = int(bilan.get("logs_ignores", 0) or 0)
         total_ajouts = sum(ajouts.values())
         if regenerer and (total_ajouts > 0 or logs_scannes > 0):
             generer_rewind(afficher_console=False)
@@ -146,13 +152,13 @@ def charger_amis_dict(chemin=None):
         return {
             str(k).strip(): (str(v).strip() if v is not None else "")
             for k, v in brut.items()
-            if str(k or "").strip()
+            if k is not None and str(k).strip()
         }
     if isinstance(brut, list):
         return {
             str(item).strip(): str(item).strip()
             for item in brut
-            if str(item or "").strip()
+            if item is not None and str(item).strip()
         }
     return {}
 
@@ -266,7 +272,6 @@ def _extraire_depuis_connexion_vrcx(con):
         if t.lower() == "friend_log_history" or t.lower().endswith("_friend_log_history")
     ]
 
-    # 1. Source principale : tables d'amis actuels (*_friend_log_current)
     for table in tables_current:
         cols = _colonnes_table(cur, table)
         col_uid = _trouver_colonne(cols, ("user_id", "userid", "id"))
@@ -288,7 +293,6 @@ def _extraire_depuis_connexion_vrcx(con):
         if lus_table > 0:
             tables_lues.append(table)
 
-    # 2. Repli si *_friend_log_current est absente ou vide : *_friend_log_history
     if not amis and tables_history:
         for table in tables_history:
             cols = _colonnes_table(cur, table)
@@ -298,9 +302,11 @@ def _extraire_depuis_connexion_vrcx(con):
             col_order = _trouver_colonne(cols, ("id", "created_at"))
             if not col_uid:
                 continue
-            parts = [_quoter_ident(col_uid)]
-            parts.append(_quoter_ident(col_nom) if col_nom else "''")
-            parts.append(_quoter_ident(col_type) if col_type else "''")
+            parts = [
+                _quoter_ident(col_uid),
+                _quoter_ident(col_nom) if col_nom else "''",
+                _quoter_ident(col_type) if col_type else "''",
+            ]
             order_sql = f" ORDER BY {_quoter_ident(col_order)} ASC" if col_order else ""
             lignes = cur.execute(
                 f"SELECT {', '.join(parts)} FROM {_quoter_ident(table)}{order_sql}"
@@ -320,9 +326,8 @@ def _extraire_depuis_connexion_vrcx(con):
                 amis.update(actifs)
                 tables_lues.append(table)
 
-    # 3. Complément : favorite_friend (résolution des pseudos manquants via l'historique/cache)
-    if "favorite_friend" in [t.lower() for t in tables]:
-        table_fav = next(t for t in tables if t.lower() == "favorite_friend")
+    table_fav = next((t for t in tables if t.lower() == "favorite_friend"), None)
+    if table_fav:
         cols_fav = _colonnes_table(cur, table_fav)
         col_uid = _trouver_colonne(cols_fav, ("user_id", "userid"))
         if col_uid:
@@ -388,6 +393,7 @@ def extraire_amis_vrcx_sqlite(chemin_sqlite):
             con = _ouvrir_sqlite_lecture_seule(chemin_sqlite)
             return _extraire_depuis_connexion_vrcx(con)
         except sqlite3.OperationalError:
+            # Si VRCX verrouille sa base en WAL/écriture, on copie vers un fichier temporaire.
             if con is not None:
                 con.close()
                 con = None
@@ -456,6 +462,38 @@ class RewindHandler(SimpleHTTPRequestHandler):
             return False
         return self.rfile.read(longueur) if longueur > 0 else b""
 
+    def _lire_json_corps(self, limite, vide_autorise=False):
+        brut = self._lire_corps(limite=limite)
+        if brut is None or brut is False:
+            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
+            return None
+        corps = brut.decode("utf-8", errors="replace") if brut else ""
+        if not corps.strip():
+            if vide_autorise:
+                return {}
+            corps = "{}"
+        try:
+            payload = json.loads(corps)
+        except json.JSONDecodeError:
+            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
+            return None
+        if not isinstance(payload, dict):
+            self._envoyer_json(400, {"ok": False, "error": "Payload JSON invalide"})
+            return None
+        return payload
+
+    def _resoudre_fichier_statique(self):
+        chemin = urlparse(self.path).path
+        return FICHIERS_STATIQUES_AUTORISES.get(chemin)
+
+    def do_HEAD(self):
+        cible = self._resoudre_fichier_statique()
+        if cible is None:
+            self.send_error(404, "Not Found")
+            return
+        self.path = cible
+        super().do_HEAD()
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/amis":
@@ -476,53 +514,39 @@ class RewindHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/update-status":
             self._envoyer_json(200, obtenir_etat_update())
             return
+
+        cible = FICHIERS_STATIQUES_AUTORISES.get(parsed.path)
+        if cible is None:
+            self._envoyer_json(404, {"ok": False, "error": "Ressource introuvable"})
+            return
+        self.path = cible
         super().do_GET()
 
     def do_POST(self):
         parsed = urlparse(self.path)
-
-        if parsed.path == "/api/config":
-            self._gerer_post_config()
+        routes = {
+            "/api/config": self._gerer_post_config,
+            "/api/amis/toggle": self._gerer_post_amis_toggle,
+            "/api/amis/import-vrcx": self._gerer_post_import_vrcx,
+            "/api/amis/sync-vrchat": self._gerer_post_sync_vrchat,
+            "/api/amis/sync-vrchat/2fa": self._gerer_post_sync_vrchat_2fa,
+            "/api/amis/sync-vrchat/cancel": self._gerer_post_sync_vrchat_cancel,
+            "/api/steamvr/autolaunch": self._gerer_post_steamvr_autolaunch,
+            "/api/logs/scan": self._gerer_post_scan_logs,
+        }
+        handler = routes.get(parsed.path)
+        if handler:
+            handler()
             return
-        if parsed.path == "/api/amis/toggle":
-            self._gerer_post_amis_toggle()
-            return
-        if parsed.path == "/api/amis/import-vrcx":
-            self._gerer_post_import_vrcx()
-            return
-        if parsed.path == "/api/amis/sync-vrchat":
-            self._gerer_post_sync_vrchat()
-            return
-        if parsed.path == "/api/amis/sync-vrchat/2fa":
-            self._gerer_post_sync_vrchat_2fa()
-            return
-        if parsed.path == "/api/amis/sync-vrchat/cancel":
-            self._gerer_post_sync_vrchat_cancel()
-            return
-        if parsed.path == "/api/steamvr/autolaunch":
-            self._gerer_post_steamvr_autolaunch()
-            return
-        if parsed.path == "/api/logs/scan":
-            self._gerer_post_scan_logs()
-            return
-
         self._envoyer_json(404, {"ok": False, "error": "Endpoint inconnu"})
 
     def _gerer_post_config(self):
-        brut = self._lire_corps(limite=1024 * 1024)
-        if brut is None or brut is False:
-            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
-            return
-        corps = brut.decode("utf-8", errors="replace") if brut else "{}"
-
-        try:
-            payload = json.loads(corps)
-        except json.JSONDecodeError:
-            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
+        payload = self._lire_json_corps(limite=1024 * 1024)
+        if payload is None:
             return
 
         try:
-            with VERROU_ECRITURE:
+            with verrou_donnees():
                 cfg = charger_config()
 
                 if "langue" in payload and payload["langue"]:
@@ -560,28 +584,20 @@ class RewindHandler(SimpleHTTPRequestHandler):
 
                 sauvegarder_json(FICHIER_CONFIG, cfg)
                 generer_rewind(afficher_console=False)
-        except Exception as err:
+        except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
             self._envoyer_json(500, {"ok": False, "error": f"Erreur génération rapport : {err}"})
             return
 
         self._envoyer_json(200, {"ok": True, "config": cfg})
 
     def _gerer_post_amis_toggle(self):
-        brut = self._lire_corps(limite=256 * 1024)
-        if brut is None or brut is False:
-            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
-            return
-        corps = brut.decode("utf-8", errors="replace") if brut else "{}"
-
-        try:
-            payload = json.loads(corps)
-        except json.JSONDecodeError:
-            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
+        payload = self._lire_json_corps(limite=256 * 1024)
+        if payload is None:
             return
 
-        user_id = str(payload.get("user_id") or "").strip() if isinstance(payload, dict) else ""
-        username = str(payload.get("username") or "").strip() if isinstance(payload, dict) else ""
-        action = str(payload.get("action") or "toggle").strip().lower() if isinstance(payload, dict) else "toggle"
+        user_id = str(payload.get("user_id") or "").strip()
+        username = str(payload.get("username") or "").strip()
+        action = str(payload.get("action") or "toggle").strip().lower()
         if not user_id:
             self._envoyer_json(400, {"ok": False, "error": "user_id requis"})
             return
@@ -590,13 +606,13 @@ class RewindHandler(SimpleHTTPRequestHandler):
             return
 
         try:
-            with VERROU_ECRITURE:
+            with verrou_donnees():
                 amis = charger_amis_dict()
                 est_ami_apres = basculer_ami(amis, user_id, username=username, action=action)
                 sauvegarder_json(FICHIER_NOMS_AMIS, amis)
                 generer_rewind(afficher_console=False)
                 total_amis = len(amis)
-        except Exception as err:
+        except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
             self._envoyer_json(500, {"ok": False, "error": f"Erreur mise à jour amis : {err}"})
             return
 
@@ -681,13 +697,13 @@ class RewindHandler(SimpleHTTPRequestHandler):
 
         amis_vrcx = extraction["amis"]
         try:
-            with VERROU_ECRITURE:
+            with verrou_donnees():
                 amis = charger_amis_dict()
                 stats = fusionner_amis(amis, amis_vrcx)
                 sauvegarder_json(FICHIER_NOMS_AMIS, amis)
                 generer_rewind(afficher_console=False)
                 total_amis = len(amis)
-        except Exception as err:
+        except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
             self._envoyer_json(500, {"ok": False, "error": f"Erreur sauvegarde amis : {err}"})
             return
 
@@ -706,7 +722,7 @@ class RewindHandler(SimpleHTTPRequestHandler):
         )
 
     def _sauvegarder_amis_sync_vrchat(self, amis_api):
-        with VERROU_ECRITURE:
+        with verrou_donnees():
             amis = charger_amis_dict()
             stats = fusionner_amis(amis, amis_api)
             sauvegarder_json(FICHIER_NOMS_AMIS, amis)
@@ -723,18 +739,8 @@ class RewindHandler(SimpleHTTPRequestHandler):
         }
 
     def _gerer_post_sync_vrchat(self):
-        brut = self._lire_corps(limite=64 * 1024)
-        if brut is None or brut is False:
-            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
-            return
-        corps = brut.decode("utf-8", errors="replace") if brut else "{}"
-        try:
-            payload = json.loads(corps)
-        except json.JSONDecodeError:
-            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
-            return
-        if not isinstance(payload, dict):
-            self._envoyer_json(400, {"ok": False, "error": "Payload JSON invalide"})
+        payload = self._lire_json_corps(limite=64 * 1024)
+        if payload is None:
             return
 
         username = str(payload.get("username") or "").strip()
@@ -766,22 +772,16 @@ class RewindHandler(SimpleHTTPRequestHandler):
             )
             return
 
-        reponse = self._sauvegarder_amis_sync_vrchat(resultat["amis"])
+        try:
+            reponse = self._sauvegarder_amis_sync_vrchat(resultat["amis"])
+        except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur sauvegarde amis : {err}"})
+            return
         self._envoyer_json(200, reponse)
 
     def _gerer_post_sync_vrchat_2fa(self):
-        brut = self._lire_corps(limite=32 * 1024)
-        if brut is None or brut is False:
-            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
-            return
-        corps = brut.decode("utf-8", errors="replace") if brut else "{}"
-        try:
-            payload = json.loads(corps)
-        except json.JSONDecodeError:
-            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
-            return
-        if not isinstance(payload, dict):
-            self._envoyer_json(400, {"ok": False, "error": "Payload JSON invalide"})
+        payload = self._lire_json_corps(limite=32 * 1024)
+        if payload is None:
             return
 
         session_token = str(payload.get("session_token") or "").strip()
@@ -802,22 +802,16 @@ class RewindHandler(SimpleHTTPRequestHandler):
         finally:
             code = ""
 
-        reponse = self._sauvegarder_amis_sync_vrchat(resultat["amis"])
+        try:
+            reponse = self._sauvegarder_amis_sync_vrchat(resultat["amis"])
+        except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur sauvegarde amis : {err}"})
+            return
         self._envoyer_json(200, reponse)
 
     def _gerer_post_sync_vrchat_cancel(self):
-        brut = self._lire_corps(limite=16 * 1024)
-        if brut is None or brut is False:
-            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
-            return
-        corps = brut.decode("utf-8", errors="replace") if brut else "{}"
-        try:
-            payload = json.loads(corps) if corps.strip() else {}
-        except json.JSONDecodeError:
-            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
-            return
-        if not isinstance(payload, dict):
-            self._envoyer_json(400, {"ok": False, "error": "Payload JSON invalide"})
+        payload = self._lire_json_corps(limite=16 * 1024, vide_autorise=True)
+        if payload is None:
             return
 
         session_token = str(payload.get("session_token") or "").strip()
@@ -825,18 +819,8 @@ class RewindHandler(SimpleHTTPRequestHandler):
         self._envoyer_json(200, {"ok": True})
 
     def _gerer_post_steamvr_autolaunch(self):
-        brut = self._lire_corps(limite=16 * 1024)
-        if brut is None or brut is False:
-            self._envoyer_json(400, {"ok": False, "error": "Requête invalide"})
-            return
-        corps = brut.decode("utf-8", errors="replace") if brut else "{}"
-        try:
-            payload = json.loads(corps) if corps.strip() else {}
-        except json.JSONDecodeError:
-            self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
-            return
-        if not isinstance(payload, dict):
-            self._envoyer_json(400, {"ok": False, "error": "Payload JSON invalide"})
+        payload = self._lire_json_corps(limite=16 * 1024, vide_autorise=True)
+        if payload is None:
             return
 
         action = str(payload.get("action") or "toggle").strip().lower()
@@ -845,13 +829,10 @@ class RewindHandler(SimpleHTTPRequestHandler):
             return
 
         try:
-            with VERROU_ECRITURE:
+            with verrou_donnees():
                 if action == "toggle":
                     courant = verifier_autolaunch()
-                    if courant["actif"]:
-                        statut = desenregistrer_autolaunch()
-                    else:
-                        statut = enregistrer_autolaunch()
+                    statut = desenregistrer_autolaunch() if courant["actif"] else enregistrer_autolaunch()
                 elif action == "register":
                     statut = enregistrer_autolaunch()
                 else:
@@ -859,7 +840,7 @@ class RewindHandler(SimpleHTTPRequestHandler):
         except ErreurSteamVR as err:
             self._envoyer_json(400, {"ok": False, "code": err.code, "error": err.message})
             return
-        except OSError as err:
+        except (OSError, TimeoutError) as err:
             self._envoyer_json(500, {"ok": False, "error": f"Erreur SteamVR : {err}"})
             return
 
@@ -873,10 +854,7 @@ class RewindHandler(SimpleHTTPRequestHandler):
 
         try:
             resultat = scanner_logs_locaux(regenerer=True)
-        except OSError as err:
-            self._envoyer_json(500, {"ok": False, "error": f"Erreur lecture logs : {err}"})
-            return
-        except Exception as err:
+        except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
             self._envoyer_json(500, {"ok": False, "error": f"Erreur analyse logs : {err}"})
             return
 
@@ -905,7 +883,7 @@ def demarrer_serveur_ui(fichier_initial="rewind_rapport.html", ouvrir=True, fene
     _securiser_flux_console()
     cfg = charger_config()
     try:
-        with VERROU_ECRITURE:
+        with verrou_donnees():
             bilan = rattraper_logs_vrchat(config=cfg)
             total_ajouts = sum(bilan.get("ajouts", {}).values())
             if total_ajouts > 0:
@@ -913,10 +891,11 @@ def demarrer_serveur_ui(fichier_initial="rewind_rapport.html", ouvrir=True, fene
                     f"Rattrapage logs Desktop : {total_ajouts} nouvel(le)s entrée(s) "
                     f"({bilan['logs_scannes']} log(s) analysé(s))."
                 )
-    except Exception as err:
+    except (OSError, TimeoutError, ValueError, json.JSONDecodeError) as err:
         print(f"Rattrapage logs ignoré ({err}).")
 
-    generer_rewind(afficher_console=False)
+    with verrou_donnees():
+        generer_rewind(afficher_console=False)
     lancer_check_update_demarrage(config=cfg, asynchrone=True)
     serveur = ThreadingHTTPServer(("127.0.0.1", PORT), RewindHandler)
     url = f"http://127.0.0.1:{PORT}/{fichier_initial}"
@@ -929,7 +908,7 @@ def demarrer_serveur_ui(fichier_initial="rewind_rapport.html", ouvrir=True, fene
                 print(f"Interface locale active sur {url} (fenêtre native)")
                 _lancer_fenetre_native(url)
                 return
-            except Exception as err:
+            except (ImportError, RuntimeError, OSError) as err:
                 print(f"Fenêtre native indisponible ({err}), repli vers le navigateur.")
 
         if ouvrir:
