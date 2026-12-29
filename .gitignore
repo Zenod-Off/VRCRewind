@@ -8,6 +8,8 @@ vrcrewind.vrmanifest
 *.lock
 rewind_rapport.html
 rewind_interactif.html
+/rewind_viewer.html
+/exports/
 *.txt
 !LISEZMOI.txt
 !requirements.txt

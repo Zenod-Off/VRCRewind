@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="vrcrewind.ico">
+  <title>VRCRewind — {{VIEWER_TITLE}}</title>
+  <style>
+{{THEME_CSS}}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(70% 45% at 22% 0%, var(--bg-glow-cool), transparent 65%),
+        radial-gradient(60% 40% at 82% 100%, var(--bg-glow-warm), transparent 65%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 360px);
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .viewer-wrap {
+      width: 100%;
+      max-width: 720px;
+    }
+    .stage-shell {
+      position: relative;
+      width: 100%;
+      border-radius: 20px;
+    }
+    .ringe-frame {
+      position: absolute;
+      z-index: 3;
+      inset: -1px;
+      border-radius: 21px;
+      padding: 1.5px;
+      pointer-events: none;
+      background: var(--prism-rim);
+      -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: 0.34;
+    }
+    .stage {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 28px 26px;
+      overflow: hidden;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--prism-ice);
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.09em;
+    }
+    h1, h2 {
+      margin: 0 0 8px;
+      font-size: 1.5rem;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+    .sub {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
+    .drop-zone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 16px;
+      background: var(--surface-2);
+      padding: 32px 20px;
+      text-align: center;
+      margin-bottom: 16px;
+      transition: border-color 180ms ease, background 180ms ease;
+    }
+    .drop-zone.is-dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .drop-title {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .drop-or {
+      margin: 0 0 16px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .limit-note {
+      margin: 0 0 16px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-soft);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .viewer-error {
+      min-height: 1.2em;
+      margin: 8px 0 12px;
+      font-size: 0.84rem;
+      color: var(--status-err);
+    }
+    .viewer-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-soft);
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .pill.is-accent {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-pill-text);
+    }
+    .step-track {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .step-dot {
+      flex: 1;
+      height: 4px;
+      border: none;
+      padding: 0;
+      border-radius: 999px;
+      background: var(--track-bg);
+      cursor: pointer;
+    }
+    .step-dot.done { background: var(--step-done); }
+    .step-dot.active { background: var(--step-active); }
+    .slide { display: none; }
+    .slide.active { display: block; }
+    .hero-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 480px) {
+      .hero-grid { grid-template-columns: 1fr; }
+    }
+    .hero-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .hero-label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .hero-num {
+      display: block;
+      margin-top: 6px;
+      font-size: 1.7rem;
+      font-weight: 700;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .hero-sub {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .countup-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin: 12px 0 16px;
+      padding: 12px 15px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .countup-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0 16px;
+    }
+    .countup-pair .countup-strip { margin: 0; }
+    @media (max-width: 520px) {
+      .countup-pair { grid-template-columns: 1fr; }
+    }
+    .countup-label {
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      display: block;
+    }
+    .countup-pill {
+      color: var(--text-soft);
+      font-size: 0.8rem;
+      display: block;
+      margin-top: 4px;
+    }
+    .countup-num {
+      font-size: 1.9rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .slide-bars { margin: 16px 0; }
+    .bar-row { margin-bottom: 11px; }
+    .bar-head { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-bottom: 5px; }
+    .rank { color: var(--subtle); font-weight: 700; min-width: 22px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+    .name { flex: 1; font-weight: 500; word-break: break-word; color: var(--text); }
+    .val { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.84rem; white-space: nowrap; }
+    .bar-track { height: 6px; background: var(--track-bg); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .c-primary { background: var(--bar-primary); }
+    .c-secondary { background: var(--bar-secondary); }
+    .verdict-card {
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .verdict-card.is-rare {
+      border-color: rgba(242, 196, 141, 0.55);
+      background: linear-gradient(135deg, rgba(155, 196, 255, 0.08) 0%, rgba(242, 196, 141, 0.10) 100%);
+    }
+    .verdict-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .verdict-title {
+      display: inline-flex;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-pill-text);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .verdict-rare-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--prism-amber);
+    }
+    .verdict-line { margin: 0; color: var(--text-soft); font-size: 0.88rem; line-height: 1.45; }
+    .finale-banner {
+      margin: 14px 0 18px;
+      padding: 24px 20px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(180deg, #0d111a 0%, #090c13 100%);
+      text-align: center;
+    }
+    .finale-banner.is-fireworks { border-color: rgba(155, 196, 255, 0.38); }
+    .finale-text { margin: 0; font-size: 1.06rem; font-weight: 700; color: var(--text); }
+    .controls {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .controls-left, .controls-right, .end-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--btn-sec-bg);
+      border: 1px solid var(--border);
+      color: var(--btn-sec-text);
+      padding: 8px 15px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .btn.btn-sm { padding: 6px 12px; font-size: 0.78rem; }
+    .btn:hover:not(:disabled) {
+      background: var(--btn-sec-bg-hover);
+      border-color: var(--border-strong);
+      color: var(--btn-sec-hover-text);
+    }
+    .btn:disabled { opacity: 0.36; cursor: default; }
+    .btn.primary {
+      background: var(--btn-primary-bg);
+      border-color: var(--btn-primary-border);
+      color: var(--btn-primary-text);
+      font-weight: 700;
+    }
+    .btn.primary:hover:not(:disabled) { background: var(--btn-primary-bg-hover); }
+    .btn.btn-ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+    .btn.btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+    .counter { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    .link-dash { color: var(--muted); text-decoration: none; font-size: 0.84rem; }
+    .link-dash:hover { color: var(--text); }
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--modal-backdrop);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 999;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 560px;
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 20px 22px;
+    }
+    .modal-head { margin-bottom: 12px; }
+    .modal-head h3 { margin: 0; font-size: 1.04rem; color: var(--text); }
+    .chk-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.83rem;
+      color: var(--text-soft);
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .chk-row input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+    .png-preview-wrap {
+      background: var(--option-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    .png-preview-img {
+      display: block;
+      max-width: 100%;
+      max-height: 360px;
+      margin: 0 auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .modal-status { min-height: 1.2em; margin: 6px 0 12px; font-size: 0.82rem; color: var(--muted); }
+    .modal-status.ok { color: var(--status-ok); }
+    .modal-status.err { color: var(--status-err); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="viewer-wrap">
+    <div class="stage-shell">
+      <div class="ringe-frame" aria-hidden="true"></div>
+      <div class="stage">
+        <div id="pickerView">
+          <p class="eyebrow">VRCRewind · {{CARD_SHARED_BADGE}}</p>
+          <h1>{{VIEWER_TITLE}}</h1>
+          <p class="sub">{{VIEWER_SUBTITLE}}</p>
+          <div id="dropZone" class="drop-zone">
+            <p class="drop-title">{{VIEWER_DROP_TITLE}}</p>
+            <p class="drop-or">{{VIEWER_DROP_OR}}</p>
+            <button type="button" class="btn primary" onclick="ouvrirSelecteurSnapshot()">{{VIEWER_BTN_PICK_FILE}}</button>
+            <input id="snapshotFileInput" type="file" accept=".json,application/json" class="hidden" onchange="chargerFichierSnapshot(this)">
+          </div>
+          <p class="limit-note">{{VIEWER_LOCAL_LIMIT}}</p>
+          <div id="viewerError" class="viewer-error"></div>
+          <div class="controls">
+            <a class="link-dash" href="rewind_rapport.html">{{BTN_DASHBOARD}}</a>
+          </div>
+        </div>
+
+        <div id="playerView" class="hidden">
+          <div class="viewer-meta">
+            <div class="meta-badges" id="metaBadges"></div>
+            <button type="button" class="btn btn-sm" onclick="retourSelecteur()">{{VIEWER_BTN_LOAD_ANOTHER}}</button>
+          </div>
+          <div class="step-track" id="stepTrack"></div>
+          <div id="slidesContainer"></div>
+          <div class="controls">
+            <div class="controls-left">
+              <button type="button" class="btn" id="btnPrev" onclick="changerSlide(-1)">{{BTN_PREV}}</button>
+              <button type="button" class="btn primary" id="btnNext" onclick="changerSlide(1)">{{BTN_NEXT}}</button>
+            </div>
+            <span class="counter" id="compteur"></span>
+            <div class="controls-right">
+              <button type="button" class="btn btn-sm" onclick="ouvrirModalExportPng()">{{BTN_EXPORT_PNG}}</button>
+              <a class="link-dash" href="rewind_rapport.html">{{BTN_DASHBOARD}}</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pngExportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pngModalTitle" onclick="if (event.target === this) fermerModalExportPng()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="pngModalTitle">{{EXPORT_MODAL_TITLE}}</h3>
+      </div>
+      <label class="chk-row">
+        <input type="checkbox" id="chkMaskPng" onchange="actualiserApercuPng()">
+        <span>{{EXPORT_MASK_NAMES}}</span>
+      </label>
+      <div class="png-preview-wrap">
+        <img id="pngPreviewImg" class="png-preview-img" alt="VRCRewind Snapshot PNG">
+      </div>
+      <div id="pngModalStatus" class="modal-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="fermerModalExportPng()">{{BTN_CLOSE}}</button>
+        <button type="button" id="btnOpenExportFolder" class="btn btn-ghost hidden" onclick="ouvrirDossierExportPng()">{{EXPORT_OPEN_FOLDER}}</button>
+        <button type="button" id="btnChoosePathPng" class="btn" onclick="choisirCheminExportPng()">{{EXPORT_CHOOSE_PATH}}</button>
+        <button type="button" id="btnDownloadPng" class="btn primary" onclick="telechargerPng()">{{EXPORT_DOWNLOAD_PNG}}</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const I18N = {{VIEWER_I18N_JSON}};
+    const MAX_FILE_BYTES = 512 * 1024;
+    const MAX_FRAGMENT_CHARS = 16000;
+
+    let snapshotActif = null;
+    let slides = [];
+    let dots = [];
+    let totalEtapes = 0;
+    let indexFin = 0;
+    let index = 0;
+    let dernierCanvasPng = null;
+    let dernierCheminPng = null;
+
+    function _el(tag, cls, txt) {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (txt !== undefined && txt !== null) node.textContent = String(txt);
+      return node;
+    }
+
+    function _strSafe(val, maxLen) {
+      return String(val || '').replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen || 120);
+    }
+
+    function _intSafe(val) {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+    }
+
+    function _pluriel(n, sg, pl) {
+      return (Number(n) === 1 ? sg : pl).replace('{n}', String(n));
+    }
+
+    function _sanitiserItems(arr) {
+      if (!Array.isArray(arr)) return [];
+      return arr.slice(0, 5).filter((it) => it && typeof it === 'object').map((it) => ({
+        name: _strSafe(it.name, 96),
+        value: _intSafe(it.value),
+        label: _strSafe(it.label, 48)
+      }));
+    }
+
+    function validerSnapshotClient(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      if (raw.schema !== 'vrcrewind.snapshot.v1') return null;
+      if (!raw.summary || typeof raw.summary !== 'object' || Array.isArray(raw.summary)) return null;
+      if (!raw.finale || typeof raw.finale !== 'object' || Array.isArray(raw.finale)) return null;
+
+      const s = raw.summary;
+      for (const cle of ['avatars', 'worlds', 'players', 'interactions']) {
+        if (!s[cle] || typeof s[cle] !== 'object' || typeof s[cle].enabled !== 'boolean') {
+          return null;
+        }
+      }
+
+      const modeFin = raw.finale.mode === 'storm' ? 'storm' : 'fireworks';
+      return {
+        schema: 'vrcrewind.snapshot.v1',
+        app_version: _strSafe(raw.app_version || '1.0.0', 24),
+        exported_at: _strSafe(raw.exported_at || '', 32),
+        lang: raw.lang === 'en' ? 'en' : 'fr',
+        period: _strSafe(raw.period || 'Rewind', 80),
+        anonymized: Boolean(raw.anonymized),
+        summary: {
+          avatars: {
+            enabled: Boolean(s.avatars.enabled),
+            empty: Boolean(s.avatars.empty),
+            unique: _intSafe(s.avatars.unique),
+            swaps: _intSafe(s.avatars.swaps),
+            top_activations: _sanitiserItems(s.avatars.top_activations),
+            top_durations: _sanitiserItems(s.avatars.top_durations),
+            verdict_title: _strSafe(s.avatars.verdict_title, 80),
+            verdict: _strSafe(s.avatars.verdict, 240),
+            verdict_rare: Boolean(s.avatars.verdict_rare),
+            verdict_time_title: _strSafe(s.avatars.verdict_time_title, 80),
+            verdict_time: _strSafe(s.avatars.verdict_time, 240),
+            verdict_time_rare: Boolean(s.avatars.verdict_time_rare)
+          },
+          worlds: {
+            enabled: Boolean(s.worlds.enabled),
+            empty: Boolean(s.worlds.empty),
+            unique: _intSafe(s.worlds.unique),
+            visits: _intSafe(s.worlds.visits),
+            top_visits: _sanitiserItems(s.worlds.top_visits),
+            top_durations: _sanitiserItems(s.worlds.top_durations),
+            verdict_title: _strSafe(s.worlds.verdict_title, 80),
+            verdict: _strSafe(s.worlds.verdict, 240),
+            verdict_rare: Boolean(s.worlds.verdict_rare),
+            verdict_time_title: _strSafe(s.worlds.verdict_time_title, 80),
+            verdict_time: _strSafe(s.worlds.verdict_time, 240),
+            verdict_time_rare: Boolean(s.worlds.verdict_time_rare)
+          },
+          players: {
+            enabled: Boolean(s.players.enabled),
+            empty: Boolean(s.players.empty),
+            unique: _intSafe(s.players.unique),
+            encounters: _intSafe(s.players.encounters),
+            top_encounters: _sanitiserItems(s.players.top_encounters),
+            top_durations: _sanitiserItems(s.players.top_durations),
+            verdict_title: _strSafe(s.players.verdict_title, 80),
+            verdict: _strSafe(s.players.verdict, 240),
+            verdict_rare: Boolean(s.players.verdict_rare),
+            verdict_time_title: _strSafe(s.players.verdict_time_title, 80),
+            verdict_time: _strSafe(s.players.verdict_time, 240),
+            verdict_time_rare: Boolean(s.players.verdict_time_rare)
+          },
+          interactions: {
+            enabled: Boolean(s.interactions.enabled),
+            empty: Boolean(s.interactions.empty),
+            total: _intSafe(s.interactions.total),
+            targets: _intSafe(s.interactions.targets),
+            top_actions: _sanitiserItems(s.interactions.top_actions),
+            verdict_title: _strSafe(s.interactions.verdict_title, 80),
+            verdict: _strSafe(s.interactions.verdict, 240),
+            verdict_rare: Boolean(s.interactions.verdict_rare)
+          }
+        },
+        finale: {
+          mode: modeFin,
+          text: _strSafe(raw.finale.text, 160)
+        }
+      };
+    }
+
+    function _construireBarresDom(items, secondaire) {
+      const wrap = _el('div', 'slide-bars');
+      const maxVal = items.reduce((acc, it) => Math.max(acc, it.value || 0), 1) || 1;
+      items.forEach((it, idx) => {
+        const row = _el('div', 'bar-row');
+        const head = _el('div', 'bar-head');
+        head.appendChild(_el('span', 'rank', '#' + (idx + 1)));
+        head.appendChild(_el('span', 'name', it.name));
+        head.appendChild(_el('span', 'val', it.label));
+        const track = _el('div', 'bar-track');
+        const pct = Math.max(6, Math.round(((it.value || 0) / maxVal) * 100));
+        const fill = _el('div', 'bar-fill ' + (secondaire ? 'c-secondary' : 'c-primary'));
+        fill.style.width = pct + '%';
+        track.appendChild(fill);
+        row.appendChild(head);
+        row.appendChild(track);
+        wrap.appendChild(row);
+      });
+      return wrap;
+    }
+
+    function _construireVerdictDom(titre, texte, rare) {
+      if (!titre && !texte) return null;
+      const card = _el('div', rare ? 'verdict-card is-rare' : 'verdict-card');
+      if (titre) {
+        const head = _el('div', 'verdict-head');
+        head.appendChild(_el('span', 'verdict-title', titre));
+        if (rare) head.appendChild(_el('span', 'verdict-rare-pill', I18N.verdict_rare_badge));
+        card.appendChild(head);
+      }
+      if (texte) card.appendChild(_el('p', 'verdict-line', texte));
+      return card;
+    }
+
+    function _ajouterHeroBox(grid, label, num, sub) {
+      const box = _el('div', 'hero-box');
+      box.appendChild(_el('span', 'hero-label', label));
+      box.appendChild(_el('strong', 'hero-num', num));
+      box.appendChild(_el('span', 'hero-sub', sub));
+      grid.appendChild(box);
+    }
+
+    function afficherSnapshot(snap, sourceLabel) {
+      snapshotActif = snap;
+      document.getElementById('viewerError').textContent = '';
+
+      const badges = document.getElementById('metaBadges');
+      badges.textContent = '';
+      badges.appendChild(_el('span', 'pill is-accent', I18N.card_shared_badge));
+      badges.appendChild(_el('span', 'pill', snap.period));
+      if (snap.anonymized) badges.appendChild(_el('span', 'pill', I18N.anonymized_badge));
+      if (sourceLabel) badges.appendChild(_el('span', 'pill', sourceLabel));
+
+      const container = document.getElementById('slidesContainer');
+      container.textContent = '';
+      const builtSlides = [];
+      const s = snap.summary;
+
+      const sIntro = _el('div', 'slide');
+      sIntro.appendChild(_el('p', 'eyebrow', 'VRCRewind · ' + snap.period));
+      sIntro.appendChild(_el('h2', '', I18N.intro_title));
+      sIntro.appendChild(_el('p', 'sub', I18N.intro_sub.replace('{periode}', snap.period)));
+      const grid = _el('div', 'hero-grid');
+      _ajouterHeroBox(
+        grid,
+        I18N.kpi_avatars_label,
+        s.avatars.enabled ? String(s.avatars.unique) : '—',
+        s.avatars.enabled ? _pluriel(s.avatars.swaps, I18N.kpi_swaps_sg, I18N.kpi_swaps_pl) : I18N.disabled
+      );
+      _ajouterHeroBox(
+        grid,
+        I18N.kpi_mondes_label,
+        s.worlds.enabled ? String(s.worlds.unique) : '—',
+        s.worlds.enabled ? _pluriel(s.worlds.visits, I18N.kpi_visits_sg, I18N.kpi_visits_pl) : I18N.disabled
+      );
+      _ajouterHeroBox(
+        grid,
+        I18N.kpi_joueurs_label,
+        s.players.enabled ? String(s.players.unique) : '—',
+        s.players.enabled ? _pluriel(s.players.encounters, I18N.kpi_encounters_sg, I18N.kpi_encounters_pl) : I18N.disabled
+      );
+      _ajouterHeroBox(
+        grid,
+        I18N.kpi_interactions_label,
+        s.interactions.enabled ? String(s.interactions.total) : '—',
+        s.interactions.enabled ? _pluriel(s.interactions.targets, I18N.kpi_targets_sg, I18N.kpi_targets_pl) : I18N.disabled
+      );
+      sIntro.appendChild(grid);
+      builtSlides.push(sIntro);
+
+      if (s.avatars.enabled && !s.avatars.empty) {
+        const sl = _el('div', 'slide');
+        sl.appendChild(_el('p', 'eyebrow', I18N.sec_avatars));
+        sl.appendChild(_el('h2', '', I18N.top_avatar_act));
+        const strip = _el('div', 'countup-strip');
+        const meta = _el('div', '');
+        meta.appendChild(_el('span', 'countup-label', I18N.rewind_avtr_swaps_label));
+        meta.appendChild(_el('span', 'countup-pill', I18N.rewind_avtr_uniques_badge.replace('{n}', String(s.avatars.unique))));
+        strip.appendChild(meta);
+        strip.appendChild(_el('strong', 'countup-num', String(s.avatars.swaps)));
+        sl.appendChild(strip);
+        sl.appendChild(_construireBarresDom(s.avatars.top_activations, false));
+        const vd = _construireVerdictDom(s.avatars.verdict_title, s.avatars.verdict, s.avatars.verdict_rare);
+        if (vd) sl.appendChild(vd);
+        builtSlides.push(sl);
+
+        if (s.avatars.top_durations.length > 0) {
+          const slT = _el('div', 'slide');
+          slT.appendChild(_el('p', 'eyebrow', I18N.rewind_avtr_time_eyebrow));
+          slT.appendChild(_el('h2', '', I18N.rewind_avtr_time_title));
+          slT.appendChild(_construireBarresDom(s.avatars.top_durations, true));
+          const vdT = _construireVerdictDom(s.avatars.verdict_time_title, s.avatars.verdict_time, s.avatars.verdict_time_rare);
+          if (vdT) slT.appendChild(vdT);
+          builtSlides.push(slT);
+        }
+      }
+
+      if (s.worlds.enabled && !s.worlds.empty) {
+        const sl = _el('div', 'slide');
+        sl.appendChild(_el('p', 'eyebrow', I18N.rewind_worlds_discovered_eyebrow));
+        sl.appendChild(_el('h2', '', I18N.rewind_worlds_discovered_title));
+        const pair = _el('div', 'countup-pair');
+        const st1 = _el('div', 'countup-strip');
+        st1.appendChild(_el('span', 'countup-label', I18N.rewind_worlds_discovered_label));
+        st1.appendChild(_el('strong', 'countup-num', String(s.worlds.unique)));
+        const st2 = _el('div', 'countup-strip');
+        st2.appendChild(_el('span', 'countup-label', I18N.rewind_worlds_visits_label));
+        st2.appendChild(_el('strong', 'countup-num', String(s.worlds.visits)));
+        pair.appendChild(st1);
+        pair.appendChild(st2);
+        sl.appendChild(pair);
+        sl.appendChild(_construireBarresDom(s.worlds.top_visits, false));
+        const vd = _construireVerdictDom(s.worlds.verdict_title, s.worlds.verdict, s.worlds.verdict_rare);
+        if (vd) sl.appendChild(vd);
+        builtSlides.push(sl);
+
+        if (s.worlds.top_durations.length > 0) {
+          const slT = _el('div', 'slide');
+          slT.appendChild(_el('p', 'eyebrow', I18N.rewind_map_time_eyebrow));
+          slT.appendChild(_el('h2', '', I18N.rewind_map_time_title));
+          slT.appendChild(_construireBarresDom(s.worlds.top_durations, true));
+          const vdT = _construireVerdictDom(s.worlds.verdict_time_title, s.worlds.verdict_time, s.worlds.verdict_time_rare);
+          if (vdT) slT.appendChild(vdT);
+          builtSlides.push(slT);
+        }
+      }
+
+      if (s.players.enabled && !s.players.empty) {
+        const sl = _el('div', 'slide');
+        sl.appendChild(_el('p', 'eyebrow', I18N.sec_joueurs));
+        sl.appendChild(_el('h2', '', I18N.top_player_joins));
+        sl.appendChild(_construireBarresDom(s.players.top_encounters, false));
+        const vd = _construireVerdictDom(s.players.verdict_title, s.players.verdict, s.players.verdict_rare);
+        if (vd) sl.appendChild(vd);
+        builtSlides.push(sl);
+
+        if (s.players.top_durations.length > 0) {
+          const slT = _el('div', 'slide');
+          slT.appendChild(_el('p', 'eyebrow', I18N.rewind_player_time_eyebrow));
+          slT.appendChild(_el('h2', '', I18N.rewind_player_time_title));
+          slT.appendChild(_construireBarresDom(s.players.top_durations, true));
+          const vdT = _construireVerdictDom(s.players.verdict_time_title, s.players.verdict_time, s.players.verdict_time_rare);
+          if (vdT) slT.appendChild(vdT);
+          builtSlides.push(slT);
+        }
+      }
+
+      if (s.interactions.enabled && !s.interactions.empty) {
+        const sl = _el('div', 'slide');
+        sl.appendChild(_el('p', 'eyebrow', I18N.sec_interactions));
+        sl.appendChild(_el('h2', '', I18N.top_inter_actions));
+        sl.appendChild(_construireBarresDom(s.interactions.top_actions, false));
+        const vd = _construireVerdictDom(s.interactions.verdict_title, s.interactions.verdict, s.interactions.verdict_rare);
+        if (vd) sl.appendChild(vd);
+        builtSlides.push(sl);
+      }
+
+      totalEtapes = builtSlides.length;
+
+      const sEnd = _el('div', 'slide');
+      sEnd.appendChild(_el('p', 'eyebrow', I18N.end_eyebrow + ' · ' + snap.period));
+      sEnd.appendChild(_el('h2', '', I18N.end_title));
+      const fin = _el('div', 'finale-banner is-' + snap.finale.mode);
+      fin.appendChild(_el('p', 'finale-text', snap.finale.text || I18N.end_title));
+      sEnd.appendChild(fin);
+      const endSub = I18N.end_sub
+        .replace('{avatars}', String(s.avatars.enabled ? s.avatars.unique : 0))
+        .replace('{mondes}', String(s.worlds.enabled ? s.worlds.unique : 0))
+        .replace('{joueurs}', String(s.players.enabled ? s.players.unique : 0));
+      sEnd.appendChild(_el('p', 'sub', endSub));
+      const endAct = _el('div', 'end-actions');
+      const bRestart = _el('button', 'btn primary', I18N.btn_restart);
+      bRestart.type = 'button';
+      bRestart.onclick = () => allerSlide(0);
+      const bPng = _el('button', 'btn', I18N.btn_export_png);
+      bPng.type = 'button';
+      bPng.onclick = () => ouvrirModalExportPng();
+      endAct.appendChild(bRestart);
+      endAct.appendChild(bPng);
+      sEnd.appendChild(endAct);
+      builtSlides.push(sEnd);
+
+      builtSlides.forEach((sl) => container.appendChild(sl));
+      slides = builtSlides;
+      indexFin = slides.length - 1;
+
+      const track = document.getElementById('stepTrack');
+      track.textContent = '';
+      dots = [];
+      for (let i = 0; i < totalEtapes; i++) {
+        const d = _el('button', 'step-dot');
+        d.type = 'button';
+        d.setAttribute('aria-label', I18N.slide_of.replace('{cur}', String(i + 1)).replace('{total}', String(totalEtapes)));
+        d.onclick = () => allerSlide(i);
+        track.appendChild(d);
+        dots.push(d);
+      }
+
+      document.getElementById('pickerView').classList.add('hidden');
+      document.getElementById('playerView').classList.remove('hidden');
+      allerSlide(0);
+    }
+
+    function allerSlide(cible) {
+      index = Math.max(0, Math.min(indexFin, cible));
+      slides.forEach((s, idx) => s.classList.toggle('active', idx === index));
+      const estFin = index === indexFin;
+      document.getElementById('btnPrev').disabled = (index === 0);
+      const btnNext = document.getElementById('btnNext');
+      btnNext.classList.toggle('hidden', estFin);
+      btnNext.textContent = (index === totalEtapes - 1) ? I18N.btn_finish : I18N.btn_next;
+      document.getElementById('compteur').textContent = estFin
+        ? I18N.end_eyebrow
+        : I18N.slide_of.replace('{cur}', String(index + 1)).replace('{total}', String(totalEtapes));
+      dots.forEach((d, idx) => {
+        d.classList.toggle('active', !estFin && idx === index);
+        d.classList.toggle('done', estFin || idx < index);
+      });
+    }
+
+    function changerSlide(delta) {
+      allerSlide(index + delta);
+    }
+
+    function retourSelecteur() {
+      snapshotActif = null;
+      document.getElementById('playerView').classList.add('hidden');
+      document.getElementById('pickerView').classList.remove('hidden');
+      try {
+        if (window.location.hash) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      } catch (_) {}
+    }
+
+    function ouvrirSelecteurSnapshot() {
+      const inp = document.getElementById('snapshotFileInput');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    }
+
+    function _lireFichierSnapshot(file) {
+      const errEl = document.getElementById('viewerError');
+      errEl.textContent = '';
+      if (!file) return;
+      if (file.size > MAX_FILE_BYTES) {
+        errEl.textContent = I18N.file_too_large;
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          const valid = validerSnapshotClient(parsed);
+          if (!valid) {
+            errEl.textContent = I18N.invalid_snapshot;
+            return;
+          }
+          afficherSnapshot(valid, I18N.source_file.replace('{name}', _strSafe(file.name, 48)));
+        } catch (_) {
+          errEl.textContent = I18N.invalid_snapshot;
+        }
+      };
+      reader.onerror = () => {
+        errEl.textContent = I18N.invalid_snapshot;
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function chargerFichierSnapshot(input) {
+      const file = input && input.files ? input.files[0] : null;
+      _lireFichierSnapshot(file);
+      if (input) input.value = '';
+    }
+
+    function _decoderBase64UrlUtf8(b64u) {
+      let b64 = String(b64u || '').replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4 !== 0) b64 += '=';
+      const binaire = atob(b64);
+      const bytes = new Uint8Array(binaire.length);
+      for (let i = 0; i < binaire.length; i++) {
+        bytes[i] = binaire.charCodeAt(i);
+      }
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    function chargerDepuisFragment() {
+      const hash = String(window.location.hash || '');
+      if (!hash.startsWith('#snapshot=')) return;
+      const payload = hash.slice('#snapshot='.length);
+      const errEl = document.getElementById('viewerError');
+      if (!payload || payload.length > MAX_FRAGMENT_CHARS) {
+        errEl.textContent = I18N.invalid_snapshot;
+        return;
+      }
+      try {
+        const parsed = JSON.parse(_decoderBase64UrlUtf8(payload));
+        const valid = validerSnapshotClient(parsed);
+        if (!valid) {
+          errEl.textContent = I18N.invalid_snapshot;
+          return;
+        }
+        afficherSnapshot(valid, I18N.source_fragment);
+      } catch (_) {
+        errEl.textContent = I18N.invalid_snapshot;
+      }
+    }
+
+    function _preparerSnapshot(source, masquerNoms) {
+      const copie = JSON.parse(JSON.stringify(source || {}));
+      if (!masquerNoms) return copie;
+      copie.anonymized = true;
+      const players = copie.summary && copie.summary.players;
+      if (players) {
+        const map = {};
+        let seq = 0;
+        const masquer = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach((it) => {
+            const cle = String(it.name || '').trim().toLowerCase() || ('_' + seq);
+            if (!map[cle]) {
+              seq += 1;
+              map[cle] = I18N.masked_player.replace('{n}', String(seq));
+            }
+            it.name = map[cle];
+          });
+        };
+        masquer(players.top_encounters);
+        masquer(players.top_durations);
+      }
+      return copie;
+    }
+
+    function _roundRect(ctx, x, y, w, h, r) {
+      const rad = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function _tronquerTexte(ctx, texte, maxW) {
+      const s = String(texte || '');
+      if (ctx.measureText(s).width <= maxW) return s;
+      let fin = s.length;
+      while (fin > 1 && ctx.measureText(s.slice(0, fin) + '…').width > maxW) fin -= 1;
+      return s.slice(0, fin) + '…';
+    }
+
+    function dessinerCarteSnapshotCanvas(snap) {
+      const s = snap.summary;
+      const blocs = [];
+      if (s.avatars.enabled && !s.avatars.empty) {
+        blocs.push({ titre: I18N.card_top_avatars, items: s.avatars.top_activations, verdict: s.avatars.verdict_title, sec: false });
+      }
+      if (s.worlds.enabled && !s.worlds.empty) {
+        blocs.push({ titre: I18N.card_top_worlds, items: s.worlds.top_visits, verdict: s.worlds.verdict_title, sec: true });
+      }
+      if (s.players.enabled && !s.players.empty) {
+        blocs.push({ titre: I18N.card_top_players, items: s.players.top_encounters, verdict: s.players.verdict_title, sec: false });
+      }
+      if (s.interactions.enabled && !s.interactions.empty) {
+        blocs.push({ titre: I18N.card_top_interactions, items: s.interactions.top_actions, verdict: s.interactions.verdict_title, sec: true });
+      }
+
+      const W = 1200;
+      const nbRangees = Math.ceil(blocs.length / 2);
+      const H = 435 + (nbRangees > 0 ? nbRangees * 246 : 0) + 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const gBg = ctx.createLinearGradient(0, 0, 0, H);
+      gBg.addColorStop(0, '#10141d');
+      gBg.addColorStop(1, '#080a0e');
+      ctx.fillStyle = gBg;
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = 28;
+      const gRim = ctx.createLinearGradient(pad, pad, W - pad, H - pad);
+      gRim.addColorStop(0, '#9bc4ff');
+      gRim.addColorStop(0.5, '#e6ecf8');
+      gRim.addColorStop(1, '#f2c48d');
+      _roundRect(ctx, pad - 1.5, pad - 1.5, W - (pad - 1.5) * 2, H - (pad - 1.5) * 2, 25);
+      ctx.fillStyle = gRim;
+      ctx.fill();
+
+      const gPanel = ctx.createLinearGradient(0, pad, 0, H - pad);
+      gPanel.addColorStop(0, '#131720');
+      gPanel.addColorStop(1, '#0c0e14');
+      _roundRect(ctx, pad, pad, W - pad * 2, H - pad * 2, 24);
+      ctx.fillStyle = gPanel;
+      ctx.fill();
+
+      const lx = 68;
+      const cw = W - lx * 2;
+      let y = 92;
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#9bc4ff';
+      ctx.fillText(('VRCREWIND · ' + I18N.card_shared_badge).toUpperCase(), lx, y);
+
+      ctx.font = '700 42px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#f3f5fa';
+      ctx.fillText(_tronquerTexte(ctx, snap.period, cw - 240), lx, y + 48);
+
+      y += 88;
+      const kpis = [
+        { l: I18N.kpi_avatars_label, n: s.avatars.enabled ? String(s.avatars.unique) : '—', s: s.avatars.enabled ? _pluriel(s.avatars.swaps, I18N.kpi_swaps_sg, I18N.kpi_swaps_pl) : I18N.disabled },
+        { l: I18N.kpi_mondes_label, n: s.worlds.enabled ? String(s.worlds.unique) : '—', s: s.worlds.enabled ? _pluriel(s.worlds.visits, I18N.kpi_visits_sg, I18N.kpi_visits_pl) : I18N.disabled },
+        { l: I18N.kpi_joueurs_label, n: s.players.enabled ? String(s.players.unique) : '—', s: s.players.enabled ? _pluriel(s.players.encounters, I18N.kpi_encounters_sg, I18N.kpi_encounters_pl) : I18N.disabled },
+        { l: I18N.kpi_interactions_label, n: s.interactions.enabled ? String(s.interactions.total) : '—', s: s.interactions.enabled ? _pluriel(s.interactions.targets, I18N.kpi_targets_sg, I18N.kpi_targets_pl) : I18N.disabled }
+      ];
+      const kpiW = (cw - 48) / 4;
+      kpis.forEach((k, i) => {
+        const kx = lx + i * (kpiW + 16);
+        _roundRect(ctx, kx, y, kpiW, 126, 16);
+        ctx.fillStyle = '#151923';
+        ctx.fill();
+        ctx.strokeStyle = '#232836';
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.font = '700 13px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = '#949eb3';
+        ctx.fillText(_tronquerTexte(ctx, k.l.toUpperCase(), kpiW - 36), kx + 18, y + 30);
+        ctx.font = '700 38px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = '#f3f5fa';
+        ctx.fillText(k.n, kx + 18, y + 78);
+        ctx.font = '500 15px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = '#949eb3';
+        ctx.fillText(_tronquerTexte(ctx, k.s, kpiW - 36), kx + 18, y + 106);
+      });
+
+      y += 152;
+      const colW = (cw - 20) / 2;
+      const cardH = 226;
+      blocs.forEach((bloc, idx) => {
+        const bx0 = lx + (idx % 2) * (colW + 20);
+        const by0 = y + Math.floor(idx / 2) * (cardH + 20);
+        _roundRect(ctx, bx0, by0, colW, cardH, 16);
+        ctx.fillStyle = '#151923';
+        ctx.fill();
+        ctx.strokeStyle = '#232836';
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.font = '700 14px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = '#9bc4ff';
+        ctx.fillText(bloc.titre.toUpperCase(), bx0 + 20, by0 + 30);
+        if (bloc.verdict) {
+          ctx.textAlign = 'right';
+          ctx.font = '700 13px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = '#f2c48d';
+          ctx.fillText(_tronquerTexte(ctx, bloc.verdict, colW * 0.52), bx0 + colW - 20, by0 + 30);
+        }
+        const liste = (bloc.items || []).slice(0, 3);
+        const maxVal = liste.reduce((acc, it) => Math.max(acc, it.value || 0), 1) || 1;
+        liste.forEach((it, bi) => {
+          const ry = by0 + 68 + bi * 44;
+          ctx.textAlign = 'left';
+          ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = '#7c8599';
+          ctx.fillText('#' + (bi + 1), bx0 + 20, ry);
+          ctx.textAlign = 'right';
+          ctx.font = '600 16px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = '#949eb3';
+          const lw = ctx.measureText(it.label).width;
+          ctx.fillText(it.label, bx0 + colW - 20, ry);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#f3f5fa';
+          ctx.fillText(_tronquerTexte(ctx, it.name, Math.max(80, colW - 92 - lw)), bx0 + 54, ry);
+          const pct = Math.max(0.06, Math.min(1, (it.value || 0) / maxVal));
+          _roundRect(ctx, bx0 + 20, ry + 10, colW - 40, 7, 4);
+          ctx.fillStyle = '#181c26';
+          ctx.fill();
+          _roundRect(ctx, bx0 + 20, ry + 10, Math.max(12, (colW - 40) * pct), 7, 4);
+          ctx.fillStyle = bloc.sec ? '#8f9bb3' : '#aec4eb';
+          ctx.fill();
+        });
+      });
+
+      if (nbRangees > 0) y += nbRangees * (cardH + 20) + 6;
+      _roundRect(ctx, lx, y, cw, 82, 16);
+      ctx.fillStyle = '#0d111a';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(155, 196, 255, 0.36)';
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = '700 22px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#f3f5fa';
+      ctx.fillText(_tronquerTexte(ctx, snap.finale.text || I18N.end_title, cw - 48), W / 2, y + 49);
+
+      ctx.textAlign = 'left';
+      ctx.font = '500 14px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#949eb3';
+      ctx.fillText(I18N.card_footer, lx, H - 52);
+      return canvas;
+    }
+
+    function _majBoutonOuvrirDossier(chemin) {
+      dernierCheminPng = chemin || null;
+      const btn = document.getElementById('btnOpenExportFolder');
+      if (!btn) return;
+      const estServeurLocal = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+      btn.classList.toggle('hidden', !estServeurLocal || !dernierCheminPng);
+    }
+
+    function ouvrirModalExportPng() {
+      if (!snapshotActif) return;
+      _majBoutonOuvrirDossier(null);
+      document.getElementById('pngExportModal').classList.remove('hidden');
+      actualiserApercuPng();
+    }
+
+    function fermerModalExportPng() {
+      document.getElementById('pngExportModal').classList.add('hidden');
+    }
+
+    function actualiserApercuPng() {
+      if (!snapshotActif) return;
+      const masquer = Boolean(document.getElementById('chkMaskPng').checked);
+      const snap = _preparerSnapshot(snapshotActif, masquer);
+      const canvas = dessinerCarteSnapshotCanvas(snap);
+      dernierCanvasPng = canvas;
+      document.getElementById('pngPreviewImg').src = canvas.toDataURL('image/png');
+      const st = document.getElementById('pngModalStatus');
+      st.textContent = I18N.export_ready.replace('{w}', String(canvas.width)).replace('{h}', String(canvas.height));
+      st.className = 'modal-status';
+    }
+
+    function _nomFichierSnapshotPng() {
+      const masquer = Boolean(document.getElementById('chkMaskPng').checked);
+      return 'vrcrewind-snapshot' + (masquer ? '-anonyme' : '') + '.png';
+    }
+
+    function _setBoutonsExportDisabled(disabled) {
+      const b1 = document.getElementById('btnDownloadPng');
+      const b2 = document.getElementById('btnChoosePathPng');
+      if (b1) b1.disabled = disabled;
+      if (b2) b2.disabled = disabled;
+    }
+
+    async function _canvasVersBlobPng(canvas) {
+      return await new Promise((resolve) => {
+        if (typeof canvas.toBlob === 'function') {
+          canvas.toBlob((b) => resolve(b), 'image/png');
+        } else {
+          resolve(null);
+        }
+      });
+    }
+
+    async function _sauvegarderParDefaut(canvas, nomFichier) {
+      const st = document.getElementById('pngModalStatus');
+      const dataUrl = canvas.toDataURL('image/png');
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        const res = await fetch('/api/export/png', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: nomFichier, data_url: dataUrl })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !data.path) {
+          throw new Error(data.error || ('HTTP ' + res.status));
+        }
+        _majBoutonOuvrirDossier(data.path);
+        st.textContent = I18N.export_saved_path.replace('{path}', String(data.path));
+        st.className = 'modal-status ok';
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = nomFichier;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      st.textContent = I18N.export_browser_started.replace('{name}', nomFichier);
+      st.className = 'modal-status ok';
+    }
+
+    async function telechargerPng() {
+      if (!dernierCanvasPng) actualiserApercuPng();
+      if (!dernierCanvasPng) return;
+      _setBoutonsExportDisabled(true);
+      const st = document.getElementById('pngModalStatus');
+      st.textContent = I18N.export_saving;
+      st.className = 'modal-status';
+      try {
+        await _sauvegarderParDefaut(dernierCanvasPng, _nomFichierSnapshotPng());
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        st.textContent = I18N.export_failed.replace('{error}', msg);
+        st.className = 'modal-status err';
+      } finally {
+        _setBoutonsExportDisabled(false);
+      }
+    }
+
+    async function choisirCheminExportPng() {
+      if (!dernierCanvasPng) actualiserApercuPng();
+      if (!dernierCanvasPng) return;
+      const nomFichier = _nomFichierSnapshotPng();
+      _setBoutonsExportDisabled(true);
+      const st = document.getElementById('pngModalStatus');
+      st.textContent = I18N.export_saving;
+      st.className = 'modal-status';
+      try {
+        if (typeof window.showSaveFilePicker === 'function') {
+          const blob = await _canvasVersBlobPng(dernierCanvasPng);
+          if (blob) {
+            try {
+              const handle = await window.showSaveFilePicker({
+                suggestedName: nomFichier,
+                types: [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }]
+              });
+              const writable = await handle.createWritable();
+              await writable.write(blob);
+              await writable.close();
+              _majBoutonOuvrirDossier(null);
+              st.textContent = I18N.export_saved_path.replace('{path}', String(handle.name || nomFichier));
+              st.className = 'modal-status ok';
+              return;
+            } catch (pickerErr) {
+              if (pickerErr && pickerErr.name === 'AbortError') {
+                actualiserApercuPng();
+                return;
+              }
+            }
+          }
+        }
+        await _sauvegarderParDefaut(dernierCanvasPng, nomFichier);
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        st.textContent = I18N.export_failed.replace('{error}', msg);
+        st.className = 'modal-status err';
+      } finally {
+        _setBoutonsExportDisabled(false);
+      }
+    }
+
+    async function ouvrirDossierExportPng() {
+      if (!dernierCheminPng) return;
+      const st = document.getElementById('pngModalStatus');
+      try {
+        const res = await fetch('/api/export/open-folder', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: dernierCheminPng })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || ('HTTP ' + res.status));
+        }
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        st.textContent = I18N.export_open_folder_err.replace('{error}', msg);
+        st.className = 'modal-status err';
+      }
+    }
+
+    const dropZone = document.getElementById('dropZone');
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('is-dragover');
+      });
+    });
+    dropZone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+      _lireFichierSnapshot(file);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('pngExportModal');
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+        fermerModalExportPng();
+        return;
+      }
+      if (!snapshotActif || !modal.classList.contains('hidden')) return;
+      if (e.key === 'ArrowRight') changerSlide(1);
+      if (e.key === 'ArrowLeft') changerSlide(-1);
+    });
+
+    window.addEventListener('hashchange', chargerDepuisFragment);
+    chargerDepuisFragment();
+  </script>
+</body>
+</html>

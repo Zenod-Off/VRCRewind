@@ -437,6 +437,139 @@
       color: #e6ecf8;
       text-shadow: 0 1px 0 rgba(0, 0, 0, 0.95), 0 0 12px rgba(148, 163, 184, 0.28);
     }
+    .controls-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn.btn-sm {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--modal-backdrop);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 999;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal-card {
+      width: 100%;
+      max-width: 560px;
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 20px 22px;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .modal-head h3 {
+      margin: 0;
+      font-size: 1.04rem;
+      color: var(--text);
+    }
+    .export-opts {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+    .chk-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.83rem;
+      color: var(--text-soft);
+      cursor: pointer;
+      user-select: none;
+    }
+    .chk-row input[type="checkbox"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .png-preview-wrap {
+      background: var(--option-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    .png-preview-img {
+      display: block;
+      max-width: 100%;
+      max-height: 360px;
+      margin: 0 auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .modal-status {
+      min-height: 1.2em;
+      margin: 6px 0 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .modal-status.ok { color: var(--status-ok); }
+    .modal-status.err { color: var(--status-err); }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .share-note {
+      margin: 0 0 14px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text-soft);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .share-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0 8px;
+    }
   </style>
 </head>
 <body>
@@ -454,7 +587,61 @@
           <button type="button" class="btn primary" id="btnNext" onclick="changerSlide(1)">{{BTN_NEXT}}</button>
         </div>
         <span class="counter" id="compteur"></span>
-        <a class="link-dash" href="rewind_rapport.html">{{BTN_DASHBOARD}}</a>
+        <div class="controls-right">
+          <button type="button" class="btn btn-sm" id="btnExportPng" onclick="ouvrirModalExportPng()">{{BTN_EXPORT_PNG}}</button>
+          <button type="button" class="btn btn-sm" id="btnShare" onclick="ouvrirModalPartage()">{{BTN_SHARE}}</button>
+          <a class="link-dash" href="rewind_rapport.html">{{BTN_DASHBOARD}}</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pngExportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pngModalTitle" onclick="if (event.target === this) fermerModalExportPng()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="pngModalTitle">{{EXPORT_MODAL_TITLE}}</h3>
+      </div>
+      <div class="export-opts">
+        <div class="seg-group" role="tablist">
+          <button type="button" id="segRecap" role="tab" aria-selected="true" class="seg-btn active" onclick="choisirModeExportPng('recap')">{{EXPORT_MODE_RECAP}}</button>
+          <button type="button" id="segSlide" role="tab" aria-selected="false" class="seg-btn" onclick="choisirModeExportPng('slide')">{{EXPORT_MODE_SLIDE}}</button>
+        </div>
+        <label class="chk-row">
+          <input type="checkbox" id="chkMaskPng" onchange="actualiserApercuPng()">
+          <span>{{EXPORT_MASK_NAMES}}</span>
+        </label>
+      </div>
+      <div class="png-preview-wrap">
+        <img id="pngPreviewImg" class="png-preview-img" alt="VRCRewind PNG">
+      </div>
+      <div id="pngModalStatus" class="modal-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="fermerModalExportPng()">{{BTN_CLOSE}}</button>
+        <button type="button" id="btnOpenExportFolder" class="btn btn-ghost hidden" onclick="ouvrirDossierExportPng()">{{EXPORT_OPEN_FOLDER}}</button>
+        <button type="button" id="btnChoosePathPng" class="btn" onclick="choisirCheminExportPng()">{{EXPORT_CHOOSE_PATH}}</button>
+        <button type="button" id="btnDownloadPng" class="btn primary" onclick="telechargerPng()">{{EXPORT_DOWNLOAD_PNG}}</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="shareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle" onclick="if (event.target === this) fermerModalPartage()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="shareModalTitle">{{SHARE_MODAL_TITLE}}</h3>
+      </div>
+      <p class="share-note">{{SHARE_LOCAL_NOTE}}</p>
+      <label class="chk-row">
+        <input type="checkbox" id="chkMaskShare">
+        <span>{{EXPORT_MASK_NAMES}}</span>
+      </label>
+      <div class="share-actions">
+        <button type="button" class="btn primary" onclick="telechargerSnapshotJson()">{{SHARE_DOWNLOAD_JSON}}</button>
+        <button type="button" class="btn" onclick="copierLienSnapshotLocal()">{{SHARE_COPY_LINK}}</button>
+        <a class="btn btn-ghost" href="rewind_viewer.html">{{SHARE_OPEN_VIEWER}}</a>
+      </div>
+      <div id="shareModalStatus" class="modal-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="fermerModalPartage()">{{BTN_CLOSE}}</button>
       </div>
     </div>
   </div>
@@ -475,6 +662,7 @@
     let timerHeight = null;
 
     const RW_I18N = {{RW_I18N_JSON}};
+    const REWIND_DATA = {{REWIND_DATA_JSON}};
 
     function animerCompteurs(slideEl) {
       if (!slideEl) return;
@@ -792,7 +980,1076 @@
       }, 120);
     }
 
+    let modeExportPng = 'recap';
+    let dernierCanvasPng = null;
+    let dernierCheminPng = null;
+
+    function _pluriel(n, sg, pl) {
+      return (Number(n) === 1 ? sg : pl).replace('{n}', String(n));
+    }
+
+    function _preparerSnapshot(source, masquerNoms) {
+      const copie = JSON.parse(JSON.stringify(source || {}));
+      if (!masquerNoms) return copie;
+      copie.anonymized = true;
+      const players = copie.summary && copie.summary.players;
+      if (players) {
+        const map = {};
+        let seq = 0;
+        const masquerListe = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach((it) => {
+            if (!it || typeof it !== 'object') return;
+            const cle = String(it.name || '').trim().toLowerCase() || ('_' + seq);
+            if (!map[cle]) {
+              seq += 1;
+              map[cle] = RW_I18N.masked_player.replace('{n}', String(seq));
+            }
+            it.name = map[cle];
+          });
+        };
+        masquerListe(players.top_encounters);
+        masquerListe(players.top_durations);
+      }
+      return copie;
+    }
+
+    function _slugFichier(texte) {
+      return String(texte || 'rewind')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase()
+        .slice(0, 40) || 'rewind';
+    }
+
+    function _cssVar(nom, defaut) {
+      const val = getComputedStyle(document.documentElement).getPropertyValue(nom);
+      return (val && val.trim()) ? val.trim() : defaut;
+    }
+
+    function _roundRect(ctx, x, y, w, h, r) {
+      const rad = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function _tronquerTexte(ctx, texte, maxW) {
+      const s = String(texte || '');
+      if (ctx.measureText(s).width <= maxW) return s;
+      let fin = s.length;
+      while (fin > 1 && ctx.measureText(s.slice(0, fin) + '…').width > maxW) {
+        fin -= 1;
+      }
+      return s.slice(0, fin) + '…';
+    }
+
+    function _decouperLignes(ctx, texte, maxW, maxLignes) {
+      const mots = String(texte || '').split(/\s+/).filter(Boolean);
+      const lignes = [];
+      let cur = '';
+      for (let i = 0; i < mots.length; i++) {
+        const test = cur ? (cur + ' ' + mots[i]) : mots[i];
+        if (ctx.measureText(test).width <= maxW) {
+          cur = test;
+        } else {
+          if (cur) lignes.push(cur);
+          cur = mots[i];
+          if (lignes.length >= maxLignes - 1) break;
+        }
+      }
+      if (cur && lignes.length < maxLignes) {
+        lignes.push(_tronquerTexte(ctx, cur, maxW));
+      }
+      return lignes;
+    }
+
+    function _fondCarteCanvas(ctx, W, H) {
+      const bg = _cssVar('--bg', '#080a0e');
+      const bgTop = _cssVar('--bg-top', '#10141d');
+      const panelTop = _cssVar('--panel-top', '#131720');
+      const panelDeep = _cssVar('--panel-deep', '#0c0e14');
+      const border = _cssVar('--border-strong', '#394256');
+      const ice = _cssVar('--prism-ice', '#9bc4ff');
+      const amber = _cssVar('--prism-amber', '#f2c48d');
+
+      const gBg = ctx.createLinearGradient(0, 0, 0, H);
+      gBg.addColorStop(0, bgTop);
+      gBg.addColorStop(1, bg);
+      ctx.fillStyle = gBg;
+      ctx.fillRect(0, 0, W, H);
+
+      const gCool = ctx.createRadialGradient(W * 0.18, 0, 20, W * 0.18, 0, W * 0.55);
+      gCool.addColorStop(0, 'rgba(155, 196, 255, 0.14)');
+      gCool.addColorStop(1, 'rgba(155, 196, 255, 0)');
+      ctx.fillStyle = gCool;
+      ctx.fillRect(0, 0, W, H);
+
+      const gWarm = ctx.createRadialGradient(W * 0.85, H, 20, W * 0.85, H, W * 0.5);
+      gWarm.addColorStop(0, 'rgba(242, 196, 141, 0.11)');
+      gWarm.addColorStop(1, 'rgba(242, 196, 141, 0)');
+      ctx.fillStyle = gWarm;
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = 28;
+      const gRim = ctx.createLinearGradient(pad, pad, W - pad, H - pad);
+      gRim.addColorStop(0, 'rgba(244, 247, 255, 0.72)');
+      gRim.addColorStop(0.28, ice);
+      gRim.addColorStop(0.55, 'rgba(190, 202, 224, 0.28)');
+      gRim.addColorStop(0.8, amber);
+      gRim.addColorStop(1, 'rgba(232, 238, 248, 0.72)');
+      _roundRect(ctx, pad - 1.5, pad - 1.5, W - (pad - 1.5) * 2, H - (pad - 1.5) * 2, 25);
+      ctx.fillStyle = gRim;
+      ctx.fill();
+
+      const gPanel = ctx.createLinearGradient(0, pad, 0, H - pad);
+      gPanel.addColorStop(0, panelTop);
+      gPanel.addColorStop(1, panelDeep);
+      _roundRect(ctx, pad, pad, W - pad * 2, H - pad * 2, 24);
+      ctx.fillStyle = gPanel;
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    function _dessinerBarresCanvas(ctx, items, x, y, w, maxItems, secondaire) {
+      const text = _cssVar('--text', '#f3f5fa');
+      const muted = _cssVar('--muted', '#949eb3');
+      const subtle = _cssVar('--subtle', '#7c8599');
+      const trackBg = _cssVar('--track-bg', '#181c26');
+      const liste = (items || []).slice(0, maxItems);
+      const maxVal = liste.reduce((acc, it) => Math.max(acc, Number(it.value || 0)), 1) || 1;
+      let curY = y;
+
+      liste.forEach((it, idx) => {
+        ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = subtle;
+        ctx.textAlign = 'left';
+        ctx.fillText('#' + (idx + 1), x, curY);
+
+        ctx.font = '600 16px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = muted;
+        ctx.textAlign = 'right';
+        const labelTxt = String(it.label || '');
+        const labelW = ctx.measureText(labelTxt).width;
+        ctx.fillText(labelTxt, x + w, curY);
+
+        ctx.font = '600 16px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = text;
+        ctx.textAlign = 'left';
+        const nom = _tronquerTexte(ctx, it.name || '', Math.max(80, w - 38 - labelW - 14));
+        ctx.fillText(nom, x + 34, curY);
+
+        const pct = Math.max(0.06, Math.min(1, Number(it.value || 0) / maxVal));
+        const barY = curY + 10;
+        _roundRect(ctx, x, barY, w, 7, 4);
+        ctx.fillStyle = trackBg;
+        ctx.fill();
+
+        const gBar = ctx.createLinearGradient(x, barY, x + w * pct, barY);
+        if (secondaire) {
+          gBar.addColorStop(0, '#5d677a');
+          gBar.addColorStop(1, '#aeb7c8');
+        } else {
+          gBar.addColorStop(0, '#6b7a96');
+          gBar.addColorStop(0.55, '#aec4eb');
+          gBar.addColorStop(0.88, '#eef3fc');
+          gBar.addColorStop(1, '#f2c48d');
+        }
+        _roundRect(ctx, x, barY, Math.max(12, w * pct), 7, 4);
+        ctx.fillStyle = gBar;
+        ctx.fill();
+
+        curY += 44;
+      });
+      return curY;
+    }
+
+    function _construireBlocsRecap(snap) {
+      const s = snap.summary || {};
+      const blocs = [];
+      if (s.avatars && s.avatars.enabled && !s.avatars.empty) {
+        blocs.push({
+          titre: RW_I18N.card_top_avatars,
+          items: s.avatars.top_activations || [],
+          verdict: s.avatars.verdict_title || '',
+          secondaire: false
+        });
+      }
+      if (s.worlds && s.worlds.enabled && !s.worlds.empty) {
+        blocs.push({
+          titre: RW_I18N.card_top_worlds,
+          items: s.worlds.top_visits || [],
+          verdict: s.worlds.verdict_title || '',
+          secondaire: true
+        });
+      }
+      if (s.players && s.players.enabled && !s.players.empty) {
+        blocs.push({
+          titre: RW_I18N.card_top_players,
+          items: s.players.top_encounters || [],
+          verdict: s.players.verdict_title || '',
+          secondaire: false
+        });
+      }
+      if (s.interactions && s.interactions.enabled && !s.interactions.empty) {
+        blocs.push({
+          titre: RW_I18N.card_top_interactions,
+          items: s.interactions.top_actions || [],
+          verdict: s.interactions.verdict_title || '',
+          secondaire: true
+        });
+      }
+      return blocs;
+    }
+
+    function dessinerCarteRecapCanvas(snap) {
+      const W = 1200;
+      const blocs = _construireBlocsRecap(snap);
+      const nbRangees = Math.ceil(blocs.length / 2);
+      const H = 435 + (nbRangees > 0 ? nbRangees * 246 : 0) + 128;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      _fondCarteCanvas(ctx, W, H);
+
+      const text = _cssVar('--text', '#f3f5fa');
+      const textSoft = _cssVar('--text-soft', '#cfd6e4');
+      const muted = _cssVar('--muted', '#949eb3');
+      const surface2 = _cssVar('--surface-2', '#151923');
+      const border = _cssVar('--border', '#232836');
+      const ice = _cssVar('--prism-ice', '#9bc4ff');
+      const amber = _cssVar('--prism-amber', '#f2c48d');
+
+      const lx = 68;
+      const cw = W - lx * 2;
+      let y = 92;
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = ice;
+      ctx.fillText('VRCREWIND', lx, y);
+
+      ctx.font = '700 42px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = text;
+      ctx.fillText(_tronquerTexte(ctx, snap.period || 'Rewind', cw - 280), lx, y + 48);
+
+      const badges = [];
+      if (snap.anonymized) badges.push(RW_I18N.anonymized_badge);
+      if (snap.exported_at) badges.push(String(snap.exported_at));
+      let bx = W - lx;
+      ctx.font = '600 15px "Segoe UI", Roboto, sans-serif';
+      badges.forEach((bTxt) => {
+        const tw = ctx.measureText(bTxt).width + 26;
+        bx -= tw;
+        _roundRect(ctx, bx, y + 12, tw, 34, 17);
+        ctx.fillStyle = surface2;
+        ctx.fill();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = textSoft;
+        ctx.textAlign = 'center';
+        ctx.fillText(bTxt, bx + tw / 2, y + 34);
+        bx -= 10;
+      });
+
+      y += 88;
+      const s = snap.summary || {};
+      const kpis = [
+        {
+          label: RW_I18N.kpi_avatars_label,
+          num: (s.avatars && s.avatars.enabled) ? String(s.avatars.unique || 0) : '—',
+          sub: (s.avatars && s.avatars.enabled) ? _pluriel(s.avatars.swaps || 0, RW_I18N.kpi_swaps_sg, RW_I18N.kpi_swaps_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_mondes_label,
+          num: (s.worlds && s.worlds.enabled) ? String(s.worlds.unique || 0) : '—',
+          sub: (s.worlds && s.worlds.enabled) ? _pluriel(s.worlds.visits || 0, RW_I18N.kpi_visits_sg, RW_I18N.kpi_visits_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_joueurs_label,
+          num: (s.players && s.players.enabled) ? String(s.players.unique || 0) : '—',
+          sub: (s.players && s.players.enabled) ? _pluriel(s.players.encounters || 0, RW_I18N.kpi_encounters_sg, RW_I18N.kpi_encounters_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_interactions_label,
+          num: (s.interactions && s.interactions.enabled) ? String(s.interactions.total || 0) : '—',
+          sub: (s.interactions && s.interactions.enabled) ? _pluriel(s.interactions.targets || 0, RW_I18N.kpi_targets_sg, RW_I18N.kpi_targets_pl) : RW_I18N.disabled
+        }
+      ];
+
+      const kpiGap = 16;
+      const kpiW = (cw - kpiGap * 3) / 4;
+      const kpiH = 126;
+      kpis.forEach((k, i) => {
+        const kx = lx + i * (kpiW + kpiGap);
+        _roundRect(ctx, kx, y, kpiW, kpiH, 16);
+        ctx.fillStyle = surface2;
+        ctx.fill();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 13px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = muted;
+        ctx.fillText(_tronquerTexte(ctx, k.label.toUpperCase(), kpiW - 36), kx + 18, y + 30);
+
+        ctx.font = '700 38px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = text;
+        ctx.fillText(k.num, kx + 18, y + 78);
+
+        ctx.font = '500 15px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = muted;
+        ctx.fillText(_tronquerTexte(ctx, k.sub, kpiW - 36), kx + 18, y + 106);
+      });
+
+      y += kpiH + 26;
+      const colGap = 20;
+      const colW = (cw - colGap) / 2;
+      const cardH = 226;
+
+      blocs.forEach((bloc, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const bx0 = lx + col * (colW + colGap);
+        const by0 = y + row * (cardH + 20);
+
+        _roundRect(ctx, bx0, by0, colW, cardH, 16);
+        ctx.fillStyle = surface2;
+        ctx.fill();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 14px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = ice;
+        ctx.fillText(bloc.titre.toUpperCase(), bx0 + 20, by0 + 30);
+
+        if (bloc.verdict) {
+          ctx.font = '700 13px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = amber;
+          ctx.textAlign = 'right';
+          ctx.fillText(_tronquerTexte(ctx, bloc.verdict, colW * 0.52), bx0 + colW - 20, by0 + 30);
+        }
+
+        _dessinerBarresCanvas(ctx, bloc.items, bx0 + 20, by0 + 68, colW - 40, 3, bloc.secondaire);
+      });
+
+      if (nbRangees > 0) {
+        y += nbRangees * (cardH + 20) + 6;
+      }
+
+      const fin = snap.finale || {};
+      const finH = 82;
+      _roundRect(ctx, lx, y, cw, finH, 16);
+      ctx.fillStyle = fin.mode === 'storm' ? '#0b0e16' : '#0d111a';
+      ctx.fill();
+      ctx.strokeStyle = fin.mode === 'storm' ? 'rgba(148, 163, 184, 0.36)' : 'rgba(155, 196, 255, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.font = '700 22px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = text;
+      ctx.fillText(_tronquerTexte(ctx, fin.text || RW_I18N.end_title, cw - 48), W / 2, y + 49);
+
+      ctx.textAlign = 'left';
+      ctx.font = '500 14px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = muted;
+      ctx.fillText(RW_I18N.card_footer, lx, H - 52);
+
+      ctx.textAlign = 'right';
+      ctx.fillText('v' + String(snap.app_version || '1.0.0'), W - lx, H - 52);
+
+      return canvas;
+    }
+
+    function _dessinerSlideIntroCanvas(snap) {
+      const W = 1200;
+      const H = 640;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      _fondCarteCanvas(ctx, W, H);
+
+      const text = _cssVar('--text', '#f3f5fa');
+      const muted = _cssVar('--muted', '#949eb3');
+      const surface2 = _cssVar('--surface-2', '#151923');
+      const border = _cssVar('--border', '#232836');
+      const ice = _cssVar('--prism-ice', '#9bc4ff');
+
+      const lx = 72;
+      const cw = W - lx * 2;
+      let y = 98;
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = ice;
+      ctx.fillText(('VRCREWIND · ' + (snap.period || '')).toUpperCase(), lx, y);
+
+      ctx.font = '700 40px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = text;
+      ctx.fillText(_tronquerTexte(ctx, RW_I18N.intro_title, cw), lx, y + 48);
+
+      ctx.font = '500 18px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = muted;
+      const introSub = RW_I18N.intro_sub.replace('{periode}', snap.period || '');
+      ctx.fillText(_tronquerTexte(ctx, introSub, cw), lx, y + 84);
+
+      y += 120;
+      const s = snap.summary || {};
+      const kpis = [
+        {
+          label: RW_I18N.kpi_avatars_label,
+          num: (s.avatars && s.avatars.enabled) ? String(s.avatars.unique || 0) : '—',
+          sub: (s.avatars && s.avatars.enabled) ? _pluriel(s.avatars.swaps || 0, RW_I18N.kpi_swaps_sg, RW_I18N.kpi_swaps_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_mondes_label,
+          num: (s.worlds && s.worlds.enabled) ? String(s.worlds.unique || 0) : '—',
+          sub: (s.worlds && s.worlds.enabled) ? _pluriel(s.worlds.visits || 0, RW_I18N.kpi_visits_sg, RW_I18N.kpi_visits_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_joueurs_label,
+          num: (s.players && s.players.enabled) ? String(s.players.unique || 0) : '—',
+          sub: (s.players && s.players.enabled) ? _pluriel(s.players.encounters || 0, RW_I18N.kpi_encounters_sg, RW_I18N.kpi_encounters_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_interactions_label,
+          num: (s.interactions && s.interactions.enabled) ? String(s.interactions.total || 0) : '—',
+          sub: (s.interactions && s.interactions.enabled) ? _pluriel(s.interactions.targets || 0, RW_I18N.kpi_targets_sg, RW_I18N.kpi_targets_pl) : RW_I18N.disabled
+        }
+      ];
+
+      const gap = 18;
+      const boxW = (cw - gap) / 2;
+      const boxH = 148;
+      kpis.forEach((k, i) => {
+        const bx = lx + (i % 2) * (boxW + gap);
+        const by = y + Math.floor(i / 2) * (boxH + gap);
+        _roundRect(ctx, bx, by, boxW, boxH, 16);
+        ctx.fillStyle = surface2;
+        ctx.fill();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 14px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = muted;
+        ctx.fillText(k.label.toUpperCase(), bx + 22, by + 34);
+
+        ctx.font = '700 46px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = text;
+        ctx.fillText(k.num, bx + 22, by + 90);
+
+        ctx.font = '500 16px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = muted;
+        ctx.fillText(_tronquerTexte(ctx, k.sub, boxW - 44), bx + 22, by + 124);
+      });
+
+      ctx.textAlign = 'left';
+      ctx.font = '500 14px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = muted;
+      ctx.fillText(RW_I18N.card_footer, lx, H - 50);
+
+      if (snap.anonymized) {
+        ctx.textAlign = 'right';
+        ctx.fillText(RW_I18N.anonymized_badge, W - lx, H - 50);
+      }
+
+      return { canvas, label: RW_I18N.intro_title, fallback: false };
+    }
+
+    function _dessinerSlideEndCanvas(snap) {
+      const W = 1200;
+      const H = 560;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      _fondCarteCanvas(ctx, W, H);
+
+      const text = _cssVar('--text', '#f3f5fa');
+      const textSoft = _cssVar('--text-soft', '#cfd6e4');
+      const muted = _cssVar('--muted', '#949eb3');
+      const ice = _cssVar('--prism-ice', '#9bc4ff');
+      const amber = _cssVar('--prism-amber', '#f2c48d');
+
+      const lx = 72;
+      const cw = W - lx * 2;
+      let y = 98;
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = ice;
+      ctx.fillText((RW_I18N.end_eyebrow + ' · ' + (snap.period || '')).toUpperCase(), lx, y);
+
+      ctx.font = '700 40px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = text;
+      ctx.fillText(_tronquerTexte(ctx, RW_I18N.end_title, cw), lx, y + 48);
+
+      const fin = snap.finale || {};
+      const by = y + 84;
+      const bh = 164;
+      _roundRect(ctx, lx, by, cw, bh, 18);
+      ctx.fillStyle = fin.mode === 'storm' ? '#0b0e16' : '#0d111a';
+      ctx.fill();
+      ctx.strokeStyle = fin.mode === 'storm' ? 'rgba(148, 163, 184, 0.42)' : 'rgba(155, 196, 255, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      if (fin.mode === 'storm') {
+        ctx.strokeStyle = 'rgba(155, 196, 255, 0.25)';
+        ctx.lineWidth = 1.5;
+        for (let r = 0; r < 18; r++) {
+          const rx = lx + 30 + ((r * 61) % (cw - 60));
+          const ry = by + 16 + ((r * 37) % (bh - 44));
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 8, ry + 20);
+          ctx.stroke();
+        }
+      } else {
+        const sparks = [
+          [lx + 92, by + 56, ice], [lx + 118, by + 40, amber], [lx + 132, by + 76, '#f8fafc'],
+          [lx + cw - 96, by + 62, amber], [lx + cw - 124, by + 42, ice], [lx + cw - 76, by + 98, '#7ee787']
+        ];
+        sparks.forEach(([sx, sy, col]) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(sx, sy, 5, 5);
+        });
+      }
+
+      ctx.textAlign = 'center';
+      ctx.font = '700 28px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = text;
+      ctx.fillText(_tronquerTexte(ctx, fin.text || RW_I18N.end_title, cw - 80), W / 2, by + 92);
+
+      const s = snap.summary || {};
+      const endSub = RW_I18N.end_sub
+        .replace('{avatars}', String(s.avatars && s.avatars.enabled ? (s.avatars.unique || 0) : 0))
+        .replace('{mondes}', String(s.worlds && s.worlds.enabled ? (s.worlds.unique || 0) : 0))
+        .replace('{joueurs}', String(s.players && s.players.enabled ? (s.players.unique || 0) : 0));
+
+      ctx.textAlign = 'left';
+      ctx.font = '500 18px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = textSoft;
+      ctx.fillText(_tronquerTexte(ctx, endSub, cw), lx, by + bh + 44);
+
+      ctx.font = '500 14px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = muted;
+      ctx.fillText(RW_I18N.card_footer, lx, H - 50);
+
+      if (snap.anonymized) {
+        ctx.textAlign = 'right';
+        ctx.fillText(RW_I18N.anonymized_badge, W - lx, H - 50);
+      }
+
+      return { canvas, label: RW_I18N.end_title, fallback: false };
+    }
+
+    function dessinerSlideCanvas(snap, kind) {
+      if (kind === 'intro') {
+        return _dessinerSlideIntroCanvas(snap);
+      }
+      if (kind === 'end') {
+        return _dessinerSlideEndCanvas(snap);
+      }
+
+      const s = snap.summary || {};
+      let eyebrow = '';
+      let titre = '';
+      let items = [];
+      let vTitle = '';
+      let vText = '';
+      let secondaire = false;
+      let countups = [];
+
+      if (kind === 'avatars_swaps' && s.avatars) {
+        eyebrow = RW_I18N.sec_avatars;
+        titre = RW_I18N.top_avatar_act;
+        items = s.avatars.top_activations || [];
+        vTitle = s.avatars.verdict_title || '';
+        vText = s.avatars.verdict || '';
+        countups = [{
+          label: RW_I18N.rewind_avtr_swaps_label,
+          pill: RW_I18N.rewind_avtr_uniques_badge.replace('{n}', String(s.avatars.unique || 0)),
+          num: String(s.avatars.swaps || 0)
+        }];
+      } else if (kind === 'avatars_time' && s.avatars) {
+        eyebrow = RW_I18N.rewind_avtr_time_eyebrow;
+        titre = RW_I18N.rewind_avtr_time_title;
+        items = s.avatars.top_durations || [];
+        vTitle = s.avatars.verdict_time_title || '';
+        vText = s.avatars.verdict_time || '';
+        secondaire = true;
+      } else if (kind === 'worlds_visits' && s.worlds) {
+        eyebrow = RW_I18N.rewind_worlds_discovered_eyebrow;
+        titre = RW_I18N.rewind_worlds_discovered_title;
+        items = s.worlds.top_visits || [];
+        vTitle = s.worlds.verdict_title || '';
+        vText = s.worlds.verdict || '';
+        countups = [
+          { label: RW_I18N.rewind_worlds_discovered_label, pill: '', num: String(s.worlds.unique || 0) },
+          { label: RW_I18N.rewind_worlds_visits_label, pill: '', num: String(s.worlds.visits || 0) }
+        ];
+      } else if (kind === 'worlds_time' && s.worlds) {
+        eyebrow = RW_I18N.rewind_map_time_eyebrow;
+        titre = RW_I18N.rewind_map_time_title;
+        items = s.worlds.top_durations || [];
+        vTitle = s.worlds.verdict_time_title || '';
+        vText = s.worlds.verdict_time || '';
+        secondaire = true;
+      } else if (kind === 'players_encounters' && s.players) {
+        eyebrow = RW_I18N.sec_joueurs;
+        titre = RW_I18N.top_player_joins;
+        items = s.players.top_encounters || [];
+        vTitle = s.players.verdict_title || '';
+        vText = s.players.verdict || '';
+      } else if (kind === 'players_time' && s.players) {
+        eyebrow = RW_I18N.rewind_player_time_eyebrow;
+        titre = RW_I18N.rewind_player_time_title;
+        items = s.players.top_durations || [];
+        vTitle = s.players.verdict_time_title || '';
+        vText = s.players.verdict_time || '';
+        secondaire = true;
+      } else if (kind === 'interactions' && s.interactions) {
+        eyebrow = RW_I18N.sec_interactions;
+        titre = RW_I18N.top_inter_actions;
+        items = s.interactions.top_actions || [];
+        vTitle = s.interactions.verdict_title || '';
+        vText = s.interactions.verdict || '';
+      } else {
+        return { canvas: dessinerCarteRecapCanvas(snap), label: '', fallback: true };
+      }
+
+      const W = 1200;
+      const nbItems = Math.min(5, items.length);
+      const countupH = countups.length > 0 ? 104 : 0;
+      const H = 370 + countupH + nbItems * 48 + (vText ? 116 : 0);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      _fondCarteCanvas(ctx, W, H);
+
+      const text = _cssVar('--text', '#f3f5fa');
+      const textSoft = _cssVar('--text-soft', '#cfd6e4');
+      const muted = _cssVar('--muted', '#949eb3');
+      const surface2 = _cssVar('--surface-2', '#151923');
+      const border = _cssVar('--border', '#232836');
+      const ice = _cssVar('--prism-ice', '#9bc4ff');
+      const amber = _cssVar('--prism-amber', '#f2c48d');
+
+      const lx = 72;
+      const cw = W - lx * 2;
+      let y = 96;
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = ice;
+      ctx.fillText((eyebrow + ' · ' + (snap.period || '')).toUpperCase(), lx, y);
+
+      ctx.font = '700 36px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = text;
+      ctx.fillText(_tronquerTexte(ctx, titre, cw), lx, y + 46);
+
+      y += 88;
+      if (countups.length > 0) {
+        const cGap = 16;
+        const cW = (cw - cGap * (countups.length - 1)) / countups.length;
+        const cH = 82;
+        countups.forEach((cu, ci) => {
+          const cx = lx + ci * (cW + cGap);
+          _roundRect(ctx, cx, y, cW, cH, 14);
+          ctx.fillStyle = surface2;
+          ctx.fill();
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.font = '700 13px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = muted;
+          ctx.fillText(_tronquerTexte(ctx, cu.label.toUpperCase(), cW - 140), cx + 18, y + (cu.pill ? 32 : 46));
+          if (cu.pill) {
+            ctx.font = '500 14px "Segoe UI", Roboto, sans-serif';
+            ctx.fillStyle = textSoft;
+            ctx.fillText(cu.pill, cx + 18, y + 58);
+          }
+
+          ctx.textAlign = 'right';
+          ctx.font = '700 36px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = text;
+          ctx.fillText(cu.num, cx + cW - 18, y + 54);
+        });
+        y += cH + 30;
+      }
+
+      y = _dessinerBarresCanvas(ctx, items, lx, y, cw, 5, secondaire) + 12;
+
+      if (vText) {
+        _roundRect(ctx, lx, y, cw, 96, 16);
+        ctx.fillStyle = surface2;
+        ctx.fill();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        if (vTitle) {
+          ctx.font = '700 15px "Segoe UI", Roboto, sans-serif';
+          ctx.fillStyle = amber;
+          ctx.textAlign = 'left';
+          ctx.fillText(vTitle, lx + 20, y + 32);
+        }
+        ctx.font = '500 16px "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = textSoft;
+        const lignes = _decouperLignes(ctx, vText, cw - 40, 2);
+        lignes.forEach((l, li) => {
+          ctx.fillText(l, lx + 20, y + (vTitle ? 58 : 42) + li * 22);
+        });
+      }
+
+      ctx.textAlign = 'left';
+      ctx.font = '500 14px "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = muted;
+      ctx.fillText(RW_I18N.card_footer, lx, H - 52);
+
+      if (snap.anonymized) {
+        ctx.textAlign = 'right';
+        ctx.fillText(RW_I18N.anonymized_badge, W - lx, H - 52);
+      }
+
+      return { canvas, label: titre, fallback: false };
+    }
+
+    function _majStatutPng(texte, classe) {
+      const el = document.getElementById('pngModalStatus');
+      if (!el) return;
+      el.textContent = texte || '';
+      el.className = 'modal-status' + (classe ? ' ' + classe : '');
+    }
+
+    function choisirModeExportPng(mode) {
+      modeExportPng = mode === 'slide' ? 'slide' : 'recap';
+      const segRecap = document.getElementById('segRecap');
+      const segSlide = document.getElementById('segSlide');
+      if (segRecap) {
+        segRecap.classList.toggle('active', modeExportPng === 'recap');
+        segRecap.setAttribute('aria-selected', modeExportPng === 'recap' ? 'true' : 'false');
+      }
+      if (segSlide) {
+        segSlide.classList.toggle('active', modeExportPng === 'slide');
+        segSlide.setAttribute('aria-selected', modeExportPng === 'slide' ? 'true' : 'false');
+      }
+      actualiserApercuPng();
+    }
+
+    function actualiserApercuPng() {
+      const chk = document.getElementById('chkMaskPng');
+      const masquer = Boolean(chk && chk.checked);
+      const snap = _preparerSnapshot(REWIND_DATA, masquer);
+      const slideKind = (slides[index] && slides[index].dataset.slideKind) || 'intro';
+      let canvas;
+      let statutTxt;
+      if (modeExportPng === 'slide') {
+        const res = dessinerSlideCanvas(snap, slideKind);
+        canvas = res.canvas;
+        statutTxt = res.fallback
+          ? RW_I18N.export_slide_fallback
+              .replace('{w}', String(canvas.width))
+              .replace('{h}', String(canvas.height))
+          : RW_I18N.export_slide_ready
+              .replace('{label}', String(res.label || slideKind))
+              .replace('{w}', String(canvas.width))
+              .replace('{h}', String(canvas.height));
+      } else {
+        canvas = dessinerCarteRecapCanvas(snap);
+        statutTxt = RW_I18N.export_ready
+          .replace('{w}', String(canvas.width))
+          .replace('{h}', String(canvas.height));
+      }
+      dernierCanvasPng = canvas;
+      const img = document.getElementById('pngPreviewImg');
+      if (img) img.src = canvas.toDataURL('image/png');
+      _majStatutPng(statutTxt, '');
+    }
+
+    function _majBoutonOuvrirDossier(chemin) {
+      dernierCheminPng = chemin || null;
+      const btn = document.getElementById('btnOpenExportFolder');
+      if (!btn) return;
+      const estServeurLocal = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+      btn.classList.toggle('hidden', !estServeurLocal || !dernierCheminPng);
+    }
+
+    function ouvrirModalExportPng() {
+      const modal = document.getElementById('pngExportModal');
+      if (!modal) return;
+      _majBoutonOuvrirDossier(null);
+      modal.classList.remove('hidden');
+      actualiserApercuPng();
+    }
+
+    function fermerModalExportPng() {
+      const modal = document.getElementById('pngExportModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function _nomFichierPngCourant() {
+      const chk = document.getElementById('chkMaskPng');
+      const suffixeAnon = (chk && chk.checked) ? '-anonyme' : '';
+      const slideKind = (slides[index] && slides[index].dataset.slideKind) || 'intro';
+      const suffixeMode = modeExportPng === 'slide' ? ('-' + _slugFichier(slideKind)) : '';
+      return 'vrcrewind-' + _slugFichier(REWIND_DATA.period) + suffixeMode + suffixeAnon + '.png';
+    }
+
+    function _setBoutonsExportDisabled(disabled) {
+      const b1 = document.getElementById('btnDownloadPng');
+      const b2 = document.getElementById('btnChoosePathPng');
+      if (b1) b1.disabled = disabled;
+      if (b2) b2.disabled = disabled;
+    }
+
+    async function _sauvegarderPngLocalServeur(nomFichier, dataUrl) {
+      const res = await fetch('/api/export/png', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: nomFichier, data_url: dataUrl })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.path) {
+        throw new Error(data.error || ('HTTP ' + res.status));
+      }
+      return data;
+    }
+
+    async function _canvasVersBlobPng(canvas) {
+      return await new Promise((resolve) => {
+        if (typeof canvas.toBlob === 'function') {
+          canvas.toBlob((b) => resolve(b), 'image/png');
+        } else {
+          resolve(null);
+        }
+      });
+    }
+
+    async function _sauvegarderParDefaut(canvas, nomFichier) {
+      const dataUrl = canvas.toDataURL('image/png');
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        const saved = await _sauvegarderPngLocalServeur(nomFichier, dataUrl);
+        _majBoutonOuvrirDossier(saved.path);
+        _majStatutPng(RW_I18N.export_saved_path.replace('{path}', String(saved.path)), 'ok');
+        return;
+      }
+
+      const blob = await _canvasVersBlobPng(canvas);
+      const url = blob ? URL.createObjectURL(blob) : dataUrl;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nomFichier;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (blob) setTimeout(() => URL.revokeObjectURL(url), 1500);
+      _majStatutPng(RW_I18N.export_browser_started.replace('{name}', nomFichier), 'ok');
+    }
+
+    async function telechargerPng() {
+      if (!dernierCanvasPng) actualiserApercuPng();
+      const canvas = dernierCanvasPng;
+      if (!canvas) return;
+      _setBoutonsExportDisabled(true);
+      _majStatutPng(RW_I18N.export_saving, '');
+      try {
+        await _sauvegarderParDefaut(canvas, _nomFichierPngCourant());
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        _majStatutPng(RW_I18N.export_failed.replace('{error}', msg), 'err');
+      } finally {
+        _setBoutonsExportDisabled(false);
+      }
+    }
+
+    async function choisirCheminExportPng() {
+      if (!dernierCanvasPng) actualiserApercuPng();
+      const canvas = dernierCanvasPng;
+      if (!canvas) return;
+      const nomFichier = _nomFichierPngCourant();
+      _setBoutonsExportDisabled(true);
+      _majStatutPng(RW_I18N.export_saving, '');
+      try {
+        if (typeof window.showSaveFilePicker === 'function') {
+          const blob = await _canvasVersBlobPng(canvas);
+          if (blob) {
+            try {
+              const handle = await window.showSaveFilePicker({
+                suggestedName: nomFichier,
+                types: [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }]
+              });
+              const writable = await handle.createWritable();
+              await writable.write(blob);
+              await writable.close();
+              _majBoutonOuvrirDossier(null);
+              _majStatutPng(
+                RW_I18N.export_saved_path.replace('{path}', String(handle.name || nomFichier)),
+                'ok'
+              );
+              return;
+            } catch (pickerErr) {
+              if (pickerErr && pickerErr.name === 'AbortError') {
+                actualiserApercuPng();
+                return;
+              }
+            }
+          }
+        }
+        await _sauvegarderParDefaut(canvas, nomFichier);
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        _majStatutPng(RW_I18N.export_failed.replace('{error}', msg), 'err');
+      } finally {
+        _setBoutonsExportDisabled(false);
+      }
+    }
+
+    async function ouvrirDossierExportPng() {
+      if (!dernierCheminPng) return;
+      try {
+        const res = await fetch('/api/export/open-folder', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: dernierCheminPng })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || ('HTTP ' + res.status));
+        }
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        _majStatutPng(RW_I18N.export_open_folder_err.replace('{error}', msg), 'err');
+      }
+    }
+
+    function _majStatutPartage(texte, classe) {
+      const el = document.getElementById('shareModalStatus');
+      if (!el) return;
+      el.textContent = texte || '';
+      el.className = 'modal-status' + (classe ? ' ' + classe : '');
+    }
+
+    function ouvrirModalPartage() {
+      const modal = document.getElementById('shareModal');
+      if (!modal) return;
+      const chkPng = document.getElementById('chkMaskPng');
+      const chkShare = document.getElementById('chkMaskShare');
+      if (chkPng && chkShare) chkShare.checked = chkPng.checked;
+      _majStatutPartage('', '');
+      modal.classList.remove('hidden');
+    }
+
+    function fermerModalPartage() {
+      const modal = document.getElementById('shareModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function telechargerSnapshotJson() {
+      const chk = document.getElementById('chkMaskShare');
+      const masquer = Boolean(chk && chk.checked);
+      const snap = _preparerSnapshot(REWIND_DATA, masquer);
+      const texte = JSON.stringify(snap, null, 2);
+      const blob = new Blob([texte], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const suffixe = masquer ? '-anonyme' : '';
+      const nom = 'vrcrewind-snapshot-' + _slugFichier(snap.period) + suffixe + '.json';
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nom;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      _majStatutPartage(RW_I18N.share_json_ok, 'ok');
+    }
+
+    function _encoderBase64UrlUtf8(texte) {
+      const bytes = new TextEncoder().encode(texte);
+      let binaire = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binaire += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binaire).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    async function copierLienSnapshotLocal() {
+      const chk = document.getElementById('chkMaskShare');
+      const masquer = Boolean(chk && chk.checked);
+      const snap = _preparerSnapshot(REWIND_DATA, masquer);
+      const b64u = _encoderBase64UrlUtf8(JSON.stringify(snap));
+      if (b64u.length > 12000) {
+        _majStatutPartage(RW_I18N.share_link_too_long, 'err');
+        return;
+      }
+      const base = new URL('rewind_viewer.html', window.location.href);
+      base.hash = 'snapshot=' + b64u;
+      const lien = base.toString();
+
+      let copieOk = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(lien);
+          copieOk = true;
+        } catch (_) {}
+      }
+      if (!copieOk) {
+        const ta = document.createElement('textarea');
+        ta.value = lien;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copieOk = document.execCommand('copy');
+        } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      _majStatutPartage(copieOk ? RW_I18N.share_link_ok : lien, copieOk ? 'ok' : '');
+    }
+
     document.addEventListener('keydown', (e) => {
+      const pngModal = document.getElementById('pngExportModal');
+      const shareModal = document.getElementById('shareModal');
+      if (e.key === 'Escape') {
+        if (pngModal && !pngModal.classList.contains('hidden')) {
+          fermerModalExportPng();
+          return;
+        }
+        if (shareModal && !shareModal.classList.contains('hidden')) {
+          fermerModalPartage();
+          return;
+        }
+      }
+      if ((pngModal && !pngModal.classList.contains('hidden')) || (shareModal && !shareModal.classList.contains('hidden'))) {
+        return;
+      }
       if (e.key === 'ArrowRight') changerSlide(1);
       if (e.key === 'ArrowLeft') changerSlide(-1);
     });

@@ -27,9 +27,17 @@ from storage import (
     FICHIER_RAPPORT_TXT,
     FICHIER_RAPPORT_HTML,
     FICHIER_REWIND_INTERACTIF,
+    FICHIER_REWIND_VIEWER,
+    REWIND_FENETRE_ACTIVE_DEFAUT,
+    REWIND_FENETRE_DEBUT_DEFAUT,
+    REWIND_FENETRE_FIN_DEFAUT,
+    REWIND_FORCE_UNLOCK_DEFAUT,
     charger_json,
     sauvegarder_json,
     ecrire_texte_atomique,
+    evaluer_fenetre_rewind,
+    normaliser_config_rewind,
+    normaliser_mm_dd,
 )
 
 APP_VERSION = "1.0.0"
@@ -326,6 +334,59 @@ LANGUES_DEFAUT = {
         "rewind_end_title": "C'est dans la boîte",
         "rewind_end_sub": "{avatars} avatars · {mondes} mondes · {joueurs} joueurs croisés sur la période.",
         "rewind_end_note": "Toutes tes statistiques complètes restent accessibles dans le tableau de bord local.",
+        "rewind_locked_badge": "Rewind · {debut} → {fin}",
+        "rewind_locked_title": "Rewind verrouillé pour le moment",
+        "rewind_locked_desc": "La vue VRCRewind est ouverte pendant la fenêtre annuelle configurée.",
+        "rewind_next_window": "Prochaine fenêtre : du {debut} au {fin}",
+        "rewind_window_badge_title": "Rewind verrouillé — prochaine fenêtre : du {debut} au {fin}",
+        "rewind_test_badge_title": "Rewind actif (mode test)",
+        "rewind_btn_export_png": "Exporter PNG",
+        "rewind_export_modal_title": "Exporter en image PNG",
+        "rewind_export_mode_recap": "Carte récapitulative",
+        "rewind_export_mode_slide": "Slide actuelle",
+        "rewind_export_mask_names": "Masquer les noms sensibles (joueurs)",
+        "rewind_export_download_png": "Télécharger PNG",
+        "rewind_export_choose_path": "Choisir le chemin…",
+        "rewind_export_open_folder": "Ouvrir le dossier",
+        "rewind_export_open_folder_err": "Impossible d'ouvrir le dossier : {error}",
+        "rewind_export_ready": "Aperçu prêt ({w} × {h} px)",
+        "rewind_export_slide_ready": "Slide actuelle : {label} ({w} × {h} px)",
+        "rewind_export_slide_fallback": "Repli carte récapitulative ({w} × {h} px)",
+        "rewind_export_saving": "Enregistrement du PNG…",
+        "rewind_export_saved_path": "PNG enregistré : {path}",
+        "rewind_export_browser_started": "Téléchargement lancé par le navigateur ({name})",
+        "rewind_export_failed": "Échec de l'export PNG : {error}",
+        "rewind_export_downloaded": "Image PNG téléchargée",
+        "rewind_masked_player": "Joueur #{n}",
+        "rewind_card_footer": "VRCRewind · Généré localement",
+        "rewind_card_shared_badge": "Snapshot partagé",
+        "rewind_card_top_avatars": "Top Avatars",
+        "rewind_card_top_worlds": "Top Mondes",
+        "rewind_card_top_players": "Top Joueurs",
+        "rewind_card_top_interactions": "Modération",
+        "rewind_btn_share": "Partager",
+        "rewind_share_modal_title": "Partager ce Rewind",
+        "rewind_share_local_note": "Mode 100 % local (sans serveur distant) : partage le fichier JSON ou le PNG directement. Un lien avec fragment (#snapshot=...) fonctionne uniquement dans un lecteur VRCRewind local et n'héberge rien en ligne.",
+        "rewind_share_download_json": "Télécharger snapshot (.json)",
+        "rewind_share_copy_link": "Copier lien local (#snapshot)",
+        "rewind_share_open_viewer": "Ouvrir le lecteur local",
+        "rewind_share_json_ok": "Snapshot JSON sanitisé téléchargé",
+        "rewind_share_link_ok": "Lien local copié dans le presse-papiers",
+        "rewind_share_link_too_long": "Snapshot trop volumineux pour un fragment URL : utilise le fichier .json.",
+        "btn_open_snapshot_viewer": "Lecteur snapshot",
+        "btn_open_snapshot_viewer_title": "Ouvrir un snapshot VRCRewind partagé (.json)",
+        "viewer_title": "Lecteur de snapshot VRCRewind",
+        "viewer_subtitle": "Ouvre un fichier snapshot .json partagé localement (lecture seule, sans serveur distant).",
+        "viewer_drop_title": "Dépose un fichier snapshot .json ici",
+        "viewer_drop_or": "ou sélectionne un fichier sur ton PC",
+        "viewer_btn_pick_file": "Choisir un fichier .json",
+        "viewer_btn_load_another": "Autre snapshot",
+        "viewer_local_limit": "Limite locale : aucun lien public inter-machines sans backend externe. Envoie ton fichier .json à ton contact pour qu'il l'ouvre dans son lecteur VRCRewind local.",
+        "viewer_invalid_snapshot": "Fichier invalide : ce JSON n'est pas un snapshot VRCRewind v1 valide.",
+        "viewer_file_too_large": "Fichier trop volumineux (max 512 Ko).",
+        "viewer_anonymized_badge": "Noms masqués",
+        "viewer_source_fragment": "Chargé depuis le fragment URL local",
+        "viewer_source_file": "Fichier : {name}",
     },
     "en": {
         "all_history": "all history",
@@ -591,6 +652,59 @@ LANGUES_DEFAUT = {
         "rewind_end_title": "That's a wrap",
         "rewind_end_sub": "{avatars} avatars · {mondes} worlds · {joueurs} players met during this period.",
         "rewind_end_note": "Your complete statistics remain available in the local dashboard.",
+        "rewind_locked_badge": "Rewind · {debut} → {fin}",
+        "rewind_locked_title": "Rewind is currently locked",
+        "rewind_locked_desc": "The VRCRewind view opens during the configured annual window.",
+        "rewind_next_window": "Next window: {debut} to {fin}",
+        "rewind_window_badge_title": "Rewind locked — next window: {debut} to {fin}",
+        "rewind_test_badge_title": "Rewind active (test mode)",
+        "rewind_btn_export_png": "Export PNG",
+        "rewind_export_modal_title": "Export as PNG image",
+        "rewind_export_mode_recap": "Summary card",
+        "rewind_export_mode_slide": "Current slide",
+        "rewind_export_mask_names": "Hide sensitive names (players)",
+        "rewind_export_download_png": "Download PNG",
+        "rewind_export_choose_path": "Choose path…",
+        "rewind_export_open_folder": "Open folder",
+        "rewind_export_open_folder_err": "Could not open folder: {error}",
+        "rewind_export_ready": "Preview ready ({w} × {h} px)",
+        "rewind_export_slide_ready": "Current slide: {label} ({w} × {h} px)",
+        "rewind_export_slide_fallback": "Summary card fallback ({w} × {h} px)",
+        "rewind_export_saving": "Saving PNG…",
+        "rewind_export_saved_path": "PNG saved: {path}",
+        "rewind_export_browser_started": "Download started by browser ({name})",
+        "rewind_export_failed": "PNG export failed: {error}",
+        "rewind_export_downloaded": "PNG image downloaded",
+        "rewind_masked_player": "Player #{n}",
+        "rewind_card_footer": "VRCRewind · Generated locally",
+        "rewind_card_shared_badge": "Shared snapshot",
+        "rewind_card_top_avatars": "Top Avatars",
+        "rewind_card_top_worlds": "Top Worlds",
+        "rewind_card_top_players": "Top Players",
+        "rewind_card_top_interactions": "Moderation",
+        "rewind_btn_share": "Share",
+        "rewind_share_modal_title": "Share this Rewind",
+        "rewind_share_local_note": "100% local mode (no remote server): send the JSON file or PNG directly. A fragment link (#snapshot=...) only works inside a local VRCRewind viewer and never hosts data online.",
+        "rewind_share_download_json": "Download snapshot (.json)",
+        "rewind_share_copy_link": "Copy local link (#snapshot)",
+        "rewind_share_open_viewer": "Open local viewer",
+        "rewind_share_json_ok": "Sanitized JSON snapshot downloaded",
+        "rewind_share_link_ok": "Local link copied to clipboard",
+        "rewind_share_link_too_long": "Snapshot too large for a URL fragment: use the .json file instead.",
+        "btn_open_snapshot_viewer": "Snapshot viewer",
+        "btn_open_snapshot_viewer_title": "Open a shared VRCRewind snapshot (.json)",
+        "viewer_title": "VRCRewind Snapshot Viewer",
+        "viewer_subtitle": "Open a shared .json snapshot locally (read-only, no remote server).",
+        "viewer_drop_title": "Drop a .json snapshot file here",
+        "viewer_drop_or": "or pick a file from your PC",
+        "viewer_btn_pick_file": "Choose .json file",
+        "viewer_btn_load_another": "Another snapshot",
+        "viewer_local_limit": "Local-only limit: public cross-machine links require an external backend. Send your .json file to a friend so they can open it in their local VRCRewind viewer.",
+        "viewer_invalid_snapshot": "Invalid file: this JSON is not a valid VRCRewind v1 snapshot.",
+        "viewer_file_too_large": "File too large (max 512 KB).",
+        "viewer_anonymized_badge": "Names hidden",
+        "viewer_source_fragment": "Loaded from local URL fragment",
+        "viewer_source_file": "File: {name}",
     }
 }
 
@@ -742,8 +856,7 @@ def charger_config():
         periode = None
 
     langue = str(cfg.get("langue", "fr")).strip().lower() or "fr"
-    date_cible = str(rw_cfg.get("date_declenchement", "2026-12-31")).strip() or "2026-12-31"
-    debloquer = bool(rw_cfg.get("debloquer_manuellement", True))
+    force_unlock, rw_norm = normaliser_config_rewind(cfg)
 
     val_top_n = cfg.get("top_n", 5)
     top_n = int(val_top_n) if isinstance(val_top_n, (int, float)) and int(val_top_n) > 0 else 5
@@ -756,6 +869,7 @@ def charger_config():
         "ouvrir_navigateur": bool(cfg.get("ouvrir_navigateur", True)),
         "amis_uniquement": bool(cfg.get("amis_uniquement", False)),
         "check_updates": bool(cfg.get("check_updates", True)),
+        "rewind_force_unlock": force_unlock,
         "top_n": top_n,
         "modules": {
             "avatars": bool(mods.get("avatars", True)),
@@ -767,10 +881,7 @@ def charger_config():
             "txt": bool(exp.get("txt", True)),
             "html": bool(exp.get("html", True)),
         },
-        "rewind_interactif": {
-            "date_declenchement": date_cible,
-            "debloquer_manuellement": debloquer,
-        }
+        "rewind_interactif": rw_norm,
     }
     config_a_jour.pop("theme", None)
 
@@ -1043,25 +1154,127 @@ def calculer_durees_consecutives(historique, cle_id):
     return durees
 
 
-def est_rewind_interactif_actif(config, hist_avatars, hist_mondes, hist_joueurs, hist_interactions=None):
-    rw_cfg = config.get("rewind_interactif", {})
-    if bool(rw_cfg.get("debloquer_manuellement", False)):
-        return True, date.today().isoformat(), str(rw_cfg.get("date_declenchement", "2026-12-31"))
+def est_rewind_interactif_actif(config, hist_avatars=None, hist_mondes=None, hist_joueurs=None, hist_interactions=None, date_ref=None):
+    etat = evaluer_fenetre_rewind(config, date_ref=date_ref)
+    cible = f"{etat['fenetre_debut']}..{etat['fenetre_fin']}"
+    return etat["actif"], etat["date_reference"], cible
 
-    date_cible_str = str(rw_cfg.get("date_declenchement", "2026-12-31")).strip()
+
+def formater_date_fenetre(iso_str, langue):
     try:
-        cible = date.fromisoformat(date_cible_str)
+        d = date.fromisoformat(str(iso_str))
     except ValueError:
-        cible = date(2026, 12, 31)
+        return str(iso_str or "")
+    if str(langue).lower().startswith("fr"):
+        return d.strftime("%d/%m/%Y")
+    return d.isoformat()
 
-    date_loc = date.today()
-    for liste in (hist_avatars, hist_mondes, hist_joueurs, hist_interactions or []):
-        for ev in liste:
-            dt = parser_date(ev.get("timestamp"))
-            if dt and dt.date() > date_loc:
-                date_loc = dt.date()
 
-    return date_loc >= cible, date_loc.isoformat(), cible.isoformat()
+def construire_html_rewind_verrouille(etat_rewind, catalogue, langue):
+    prochaine = etat_rewind.get("prochaine_fenetre") if isinstance(etat_rewind, dict) else None
+    if isinstance(prochaine, dict) and prochaine.get("debut") and prochaine.get("fin"):
+        debut_fmt = formater_date_fenetre(prochaine["debut"], langue)
+        fin_fmt = formater_date_fenetre(prochaine["fin"], langue)
+        fenetre_txt = tr(catalogue, langue, "rewind_next_window", debut=debut_fmt, fin=fin_fmt)
+    else:
+        fenetre_txt = ""
+
+    titre = html.escape(tr(catalogue, langue, "rewind_locked_title"))
+    desc = html.escape(tr(catalogue, langue, "rewind_locked_desc"))
+    fenetre_html = f'<p class="locked-window">{html.escape(fenetre_txt)}</p>' if fenetre_txt else ""
+    btn_dash = html.escape(tr(catalogue, langue, "rewind_btn_dashboard"))
+    btn_viewer = html.escape(tr(catalogue, langue, "btn_open_snapshot_viewer"))
+    theme_css = generer_variables_theme_css()
+
+    return f"""<!DOCTYPE html>
+<html lang="{html.escape(langue)}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="vrcrewind.ico">
+  <title>VRCRewind — {titre}</title>
+  <style>
+{theme_css}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(65% 40% at 22% 0%, var(--bg-glow-cool), transparent 65%),
+        radial-gradient(55% 36% at 84% 100%, var(--bg-glow-warm), transparent 65%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 360px);
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }}
+    .locked-card {{
+      width: 100%;
+      max-width: 520px;
+      background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-deep) 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 28px;
+    }}
+    .eyebrow {{
+      margin: 0 0 8px;
+      color: var(--prism-ice);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+    }}
+    h1 {{ margin: 0 0 10px; font-size: 1.45rem; letter-spacing: -0.02em; }}
+    p {{ margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }}
+    .locked-window {{
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-pill-text);
+      font-weight: 600;
+      margin-bottom: 18px;
+    }}
+    .actions {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+    .btn {{
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+      background: var(--btn-sec-bg);
+      border: 1px solid var(--border);
+      color: var(--btn-sec-text);
+    }}
+    .btn:hover {{ background: var(--btn-sec-bg-hover); color: var(--btn-sec-hover-text); border-color: var(--border-strong); }}
+    .btn.primary {{
+      background: var(--btn-primary-bg);
+      border-color: var(--btn-primary-border);
+      color: var(--btn-primary-text);
+      font-weight: 700;
+    }}
+    .btn.primary:hover {{ background: var(--btn-primary-bg-hover); }}
+  </style>
+</head>
+<body>
+  <main class="locked-card">
+    <p class="eyebrow">VRCRewind</p>
+    <h1>{titre}</h1>
+    <p>{desc}</p>
+    {fenetre_html}
+    <div class="actions">
+      <a class="btn primary" href="rewind_rapport.html">{btn_dash}</a>
+      <a class="btn" href="rewind_viewer.html">{btn_viewer}</a>
+    </div>
+  </main>
+</body>
+</html>
+"""
 
 
 def evaluer_verdict_avatars(uniques, catalogue, langue):
@@ -1718,7 +1931,7 @@ def _construire_carte_kpi(label, chiffre, sous_ligne, ratio_txt, pct_jauge, acce
       </div>"""
 
 
-def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, catalogue, langue, rewind_dispo, config, data_inter=None, nb_amis=0):
+def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, catalogue, langue, rewind_dispo, config, data_inter=None, nb_amis=0, etat_rewind=None):
     date_gen = datetime.now().strftime("%d/%m/%Y %H:%M")
     disabled_txt = tr(catalogue, langue, "disabled")
     empty_ratio = tr(catalogue, langue, "kpi_empty_ratio")
@@ -1858,7 +2071,24 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
         </div>"""
         sections.append(f'<section class="card" data-cat="interactions"><h2>{html.escape(tr(catalogue, langue, "sec_interactions"))}</h2>{contenu_inter}</section>')
 
-    bouton_rewind = '<a class="btn-rewind" href="rewind_interactif.html">Rewind</a>' if rewind_dispo else ""
+    etat_rw = etat_rewind if isinstance(etat_rewind, dict) else evaluer_fenetre_rewind(config)
+    if rewind_dispo:
+        rw_title = (
+            f' title="{html.escape(tr(catalogue, langue, "rewind_test_badge_title"), quote=True)}"'
+            if etat_rw.get("force_unlock")
+            else ""
+        )
+        bouton_rewind = f'<a class="btn-rewind" href="rewind_interactif.html"{rw_title}>Rewind</a>'
+    else:
+        proch = etat_rw.get("prochaine_fenetre") or {}
+        d_deb = formater_date_fenetre(proch.get("debut", ""), langue)
+        d_fin = formater_date_fenetre(proch.get("fin", ""), langue)
+        badge_txt = tr(catalogue, langue, "rewind_locked_badge", debut=d_deb, fin=d_fin)
+        badge_title = tr(catalogue, langue, "rewind_window_badge_title", debut=d_deb, fin=d_fin)
+        bouton_rewind = (
+            f'<span class="badge-rewind-locked" title="{html.escape(badge_title, quote=True)}">'
+            f'{html.escape(badge_txt)}</span>'
+        )
     periode_actuelle = config.get("periode") or ""
     amis_uniquement_actuel = bool(config.get("amis_uniquement", False))
     val_top_n = config.get("top_n", 5)
@@ -1925,6 +2155,9 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
         "BTN_MANAGE_FRIENDS": esc("btn_manage_friends", n=nb_amis),
         "BTN_SCAN_LOGS_TITLE": esc("btn_scan_logs_title", quote=True),
         "BTN_SCAN_LOGS": esc("btn_scan_logs"),
+        "BTN_SNAPSHOT_VIEWER_TITLE": esc("btn_open_snapshot_viewer_title", quote=True),
+        "BTN_SNAPSHOT_VIEWER": esc("btn_open_snapshot_viewer"),
+        "REWIND_ETAT_JSON": _json_pour_script(etat_rw),
         "KPI_AVATARS": kpi_avatars_card,
         "KPI_MONDES": kpi_mondes_card,
         "KPI_JOUEURS": kpi_joueurs_card,
@@ -1969,6 +2202,258 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
         "I18N_JSON": _json_pour_script(i18n_payload),
     })
 
+SNAPSHOT_SCHEMA = "vrcrewind.snapshot.v1"
+
+
+def _sanitiser_texte_snapshot(val, max_len=120):
+    texte = str(val or "").replace("\r", " ").replace("\n", " ").strip()
+    return texte[:max_len]
+
+
+def _sanitiser_top_items(items, limite=5, anonymiser=False, masque_map=None, catalogue=None, langue="fr"):
+    sortie = []
+    for item in (items or [])[:limite]:
+        if not isinstance(item, dict):
+            continue
+        nom_brut = _sanitiser_texte_snapshot(item.get("nom", ""), max_len=96)
+        if anonymiser and masque_map is not None:
+            cle = str(item.get("user_id") or nom_brut).strip().lower()
+            if cle not in masque_map:
+                masque_map[cle] = tr(catalogue, langue, "rewind_masked_player", n=len(masque_map) + 1)
+            nom = masque_map[cle]
+        else:
+            nom = nom_brut
+        try:
+            valeur = max(0, int(item.get("valeur", 0)))
+        except (TypeError, ValueError):
+            valeur = 0
+        sortie.append({
+            "name": nom,
+            "value": valeur,
+            "label": _sanitiser_texte_snapshot(item.get("label", ""), max_len=48),
+        })
+    return sortie
+
+
+def construire_snapshot_rewind(titre_periode, data_avtr, data_mondes, data_joueurs, data_inter, catalogue, langue, anonymiser=False):
+    finale_mode, finale_texte = evaluer_verdict_final(
+        data_avtr, data_mondes, data_joueurs, data_inter, catalogue, langue
+    )
+    masque_joueurs = {} if anonymiser else None
+
+    if data_avtr:
+        bloc_avtr = {
+            "enabled": True,
+            "empty": bool(data_avtr.get("vide", True)),
+            "unique": int(data_avtr.get("uniques", 0) or 0),
+            "swaps": int(data_avtr.get("changements", 0) or 0),
+            "top_activations": _sanitiser_top_items(data_avtr.get("top_activations"), limite=5),
+            "top_durations": _sanitiser_top_items(data_avtr.get("top_durees"), limite=5),
+            "verdict_title": _sanitiser_texte_snapshot(data_avtr.get("verdict_titre", ""), 80),
+            "verdict": _sanitiser_texte_snapshot(data_avtr.get("verdict", ""), 240),
+            "verdict_rare": bool(data_avtr.get("verdict_rare", False)),
+            "verdict_time_title": _sanitiser_texte_snapshot(data_avtr.get("verdict_temps_titre", ""), 80),
+            "verdict_time": _sanitiser_texte_snapshot(data_avtr.get("verdict_temps", ""), 240),
+            "verdict_time_rare": bool(data_avtr.get("verdict_temps_rare", False)),
+        }
+    else:
+        bloc_avtr = {"enabled": False, "empty": True, "unique": 0, "swaps": 0, "top_activations": [], "top_durations": []}
+
+    if data_mondes:
+        bloc_mondes = {
+            "enabled": True,
+            "empty": bool(data_mondes.get("vide", True)),
+            "unique": int(data_mondes.get("uniques", 0) or 0),
+            "visits": int(data_mondes.get("entrees", 0) or 0),
+            "top_visits": _sanitiser_top_items(data_mondes.get("top_visites"), limite=5),
+            "top_durations": _sanitiser_top_items(data_mondes.get("top_durees"), limite=5),
+            "verdict_title": _sanitiser_texte_snapshot(data_mondes.get("verdict_titre", ""), 80),
+            "verdict": _sanitiser_texte_snapshot(data_mondes.get("verdict", ""), 240),
+            "verdict_rare": bool(data_mondes.get("verdict_rare", False)),
+            "verdict_time_title": _sanitiser_texte_snapshot(data_mondes.get("verdict_temps_titre", ""), 80),
+            "verdict_time": _sanitiser_texte_snapshot(data_mondes.get("verdict_temps", ""), 240),
+            "verdict_time_rare": bool(data_mondes.get("verdict_temps_rare", False)),
+        }
+    else:
+        bloc_mondes = {"enabled": False, "empty": True, "unique": 0, "visits": 0, "top_visits": [], "top_durations": []}
+
+    if data_joueurs:
+        bloc_joueurs = {
+            "enabled": True,
+            "empty": bool(data_joueurs.get("vide", True)),
+            "unique": int(data_joueurs.get("uniques", 0) or 0),
+            "encounters": int(data_joueurs.get("croisements_total", data_joueurs.get("uniques", 0)) or 0),
+            "top_encounters": _sanitiser_top_items(
+                data_joueurs.get("top_croisements"),
+                limite=5,
+                anonymiser=anonymiser,
+                masque_map=masque_joueurs,
+                catalogue=catalogue,
+                langue=langue,
+            ),
+            "top_durations": _sanitiser_top_items(
+                data_joueurs.get("top_durees"),
+                limite=5,
+                anonymiser=anonymiser,
+                masque_map=masque_joueurs,
+                catalogue=catalogue,
+                langue=langue,
+            ),
+            "verdict_title": _sanitiser_texte_snapshot(data_joueurs.get("verdict_titre", ""), 80),
+            "verdict": _sanitiser_texte_snapshot(data_joueurs.get("verdict", ""), 240),
+            "verdict_rare": bool(data_joueurs.get("verdict_rare", False)),
+            "verdict_time_title": _sanitiser_texte_snapshot(data_joueurs.get("verdict_temps_titre", ""), 80),
+            "verdict_time": _sanitiser_texte_snapshot(data_joueurs.get("verdict_temps", ""), 240),
+            "verdict_time_rare": bool(data_joueurs.get("verdict_temps_rare", False)),
+        }
+    else:
+        bloc_joueurs = {"enabled": False, "empty": True, "unique": 0, "encounters": 0, "top_encounters": [], "top_durations": []}
+
+    if data_inter:
+        bloc_inter = {
+            "enabled": True,
+            "empty": bool(data_inter.get("vide", True)),
+            "total": int(data_inter.get("total", 0) or 0),
+            "targets": int(data_inter.get("uniques", 0) or 0),
+            "top_actions": _sanitiser_top_items(data_inter.get("top_actions"), limite=5),
+            "verdict_title": _sanitiser_texte_snapshot(data_inter.get("verdict_titre", ""), 80),
+            "verdict": _sanitiser_texte_snapshot(data_inter.get("verdict", ""), 240),
+            "verdict_rare": bool(data_inter.get("verdict_rare", False)),
+        }
+    else:
+        bloc_inter = {"enabled": False, "empty": True, "total": 0, "targets": 0, "top_actions": []}
+
+    return {
+        "schema": SNAPSHOT_SCHEMA,
+        "app_version": APP_VERSION,
+        "exported_at": date.today().isoformat(),
+        "lang": "en" if str(langue).lower().startswith("en") else "fr",
+        "period": _sanitiser_texte_snapshot(titre_periode, 80),
+        "anonymized": bool(anonymiser),
+        "summary": {
+            "avatars": bloc_avtr,
+            "worlds": bloc_mondes,
+            "players": bloc_joueurs,
+            "interactions": bloc_inter,
+        },
+        "finale": {
+            "mode": finale_mode if finale_mode in ("fireworks", "storm") else "fireworks",
+            "text": _sanitiser_texte_snapshot(finale_texte, 160),
+        },
+    }
+
+
+def valider_snapshot_rewind(data):
+    if not isinstance(data, dict):
+        return False
+    if data.get("schema") != SNAPSHOT_SCHEMA:
+        return False
+    summary = data.get("summary")
+    finale = data.get("finale")
+    if not isinstance(summary, dict) or not isinstance(finale, dict):
+        return False
+    for cle in ("avatars", "worlds", "players", "interactions"):
+        bloc = summary.get(cle)
+        if not isinstance(bloc, dict) or not isinstance(bloc.get("enabled"), bool):
+            return False
+    if finale.get("mode") not in ("fireworks", "storm"):
+        return False
+    return True
+
+
+def construire_lecteur_snapshot(catalogue, langue):
+    def esc(cle, quote=False, **kw):
+        return html.escape(tr(catalogue, langue, cle, **kw), quote=quote)
+
+    viewer_i18n = {
+        "slide_of": tr(catalogue, langue, "rewind_slide_of", cur="{cur}", total="{total}"),
+        "btn_next": tr(catalogue, langue, "rewind_btn_next"),
+        "btn_finish": tr(catalogue, langue, "rewind_btn_finish"),
+        "end_eyebrow": tr(catalogue, langue, "rewind_end_eyebrow"),
+        "end_title": tr(catalogue, langue, "rewind_end_title"),
+        "end_sub": tr(catalogue, langue, "rewind_end_sub", avatars="{avatars}", mondes="{mondes}", joueurs="{joueurs}"),
+        "intro_title": tr(catalogue, langue, "rewind_intro_title"),
+        "intro_sub": tr(catalogue, langue, "rewind_intro_sub", periode="{periode}", date_loc="", date_cible=""),
+        "disabled": tr(catalogue, langue, "disabled"),
+        "kpi_avatars_label": tr(catalogue, langue, "kpi_avatars_label"),
+        "kpi_mondes_label": tr(catalogue, langue, "kpi_mondes_label"),
+        "kpi_joueurs_label": tr(catalogue, langue, "kpi_joueurs_label"),
+        "kpi_interactions_label": tr(catalogue, langue, "kpi_interactions_label"),
+        "kpi_swaps_sg": tr(catalogue, langue, "kpi_swaps_sg", n="{n}"),
+        "kpi_swaps_pl": tr(catalogue, langue, "kpi_swaps_pl", n="{n}"),
+        "kpi_visits_sg": tr(catalogue, langue, "kpi_visits_sg", n="{n}"),
+        "kpi_visits_pl": tr(catalogue, langue, "kpi_visits_pl", n="{n}"),
+        "kpi_encounters_sg": tr(catalogue, langue, "kpi_encounters_sg", n="{n}"),
+        "kpi_encounters_pl": tr(catalogue, langue, "kpi_encounters_pl", n="{n}"),
+        "kpi_targets_sg": tr(catalogue, langue, "kpi_targets_sg", n="{n}"),
+        "kpi_targets_pl": tr(catalogue, langue, "kpi_targets_pl", n="{n}"),
+        "sec_avatars": tr(catalogue, langue, "sec_avatars"),
+        "sec_joueurs": tr(catalogue, langue, "sec_joueurs"),
+        "sec_interactions": tr(catalogue, langue, "sec_interactions"),
+        "top_avatar_act": tr(catalogue, langue, "top_avatar_act"),
+        "rewind_avtr_swaps_label": tr(catalogue, langue, "rewind_avtr_swaps_label"),
+        "rewind_avtr_uniques_badge": tr(catalogue, langue, "rewind_avtr_uniques_badge", n="{n}"),
+        "rewind_avtr_time_eyebrow": tr(catalogue, langue, "rewind_avtr_time_eyebrow"),
+        "rewind_avtr_time_title": tr(catalogue, langue, "rewind_avtr_time_title"),
+        "rewind_worlds_discovered_eyebrow": tr(catalogue, langue, "rewind_worlds_discovered_eyebrow"),
+        "rewind_worlds_discovered_title": tr(catalogue, langue, "rewind_worlds_discovered_title"),
+        "rewind_worlds_discovered_label": tr(catalogue, langue, "rewind_worlds_discovered_label"),
+        "rewind_worlds_visits_label": tr(catalogue, langue, "rewind_worlds_visits_label"),
+        "rewind_map_time_eyebrow": tr(catalogue, langue, "rewind_map_time_eyebrow"),
+        "rewind_map_time_title": tr(catalogue, langue, "rewind_map_time_title"),
+        "top_player_joins": tr(catalogue, langue, "top_player_joins"),
+        "rewind_player_time_eyebrow": tr(catalogue, langue, "rewind_player_time_eyebrow"),
+        "rewind_player_time_title": tr(catalogue, langue, "rewind_player_time_title"),
+        "top_inter_actions": tr(catalogue, langue, "top_inter_actions"),
+        "verdict_rare_badge": tr(catalogue, langue, "verdict_rare_badge"),
+        "masked_player": tr(catalogue, langue, "rewind_masked_player", n="{n}"),
+        "export_ready": tr(catalogue, langue, "rewind_export_ready", w="{w}", h="{h}"),
+        "export_saving": tr(catalogue, langue, "rewind_export_saving"),
+        "export_saved_path": tr(catalogue, langue, "rewind_export_saved_path", path="{path}"),
+        "export_browser_started": tr(catalogue, langue, "rewind_export_browser_started", name="{name}"),
+        "export_failed": tr(catalogue, langue, "rewind_export_failed", error="{error}"),
+        "export_open_folder_err": tr(catalogue, langue, "rewind_export_open_folder_err", error="{error}"),
+        "export_downloaded": tr(catalogue, langue, "rewind_export_downloaded"),
+        "card_footer": tr(catalogue, langue, "rewind_card_footer"),
+        "card_shared_badge": tr(catalogue, langue, "rewind_card_shared_badge"),
+        "card_top_avatars": tr(catalogue, langue, "rewind_card_top_avatars"),
+        "card_top_worlds": tr(catalogue, langue, "rewind_card_top_worlds"),
+        "card_top_players": tr(catalogue, langue, "rewind_card_top_players"),
+        "card_top_interactions": tr(catalogue, langue, "rewind_card_top_interactions"),
+        "anonymized_badge": tr(catalogue, langue, "viewer_anonymized_badge"),
+        "invalid_snapshot": tr(catalogue, langue, "viewer_invalid_snapshot"),
+        "file_too_large": tr(catalogue, langue, "viewer_file_too_large"),
+        "source_fragment": tr(catalogue, langue, "viewer_source_fragment"),
+        "source_file": tr(catalogue, langue, "viewer_source_file", name="{name}"),
+        "btn_restart": tr(catalogue, langue, "rewind_btn_restart"),
+        "btn_export_png": tr(catalogue, langue, "rewind_btn_export_png"),
+    }
+
+    return _rendre_template("rewind_viewer.html", {
+        "LANG": html.escape(langue),
+        "THEME_CSS": generer_variables_theme_css(),
+        "VIEWER_TITLE": esc("viewer_title"),
+        "VIEWER_SUBTITLE": esc("viewer_subtitle"),
+        "VIEWER_DROP_TITLE": esc("viewer_drop_title"),
+        "VIEWER_DROP_OR": esc("viewer_drop_or"),
+        "VIEWER_BTN_PICK_FILE": esc("viewer_btn_pick_file"),
+        "VIEWER_BTN_LOAD_ANOTHER": esc("viewer_btn_load_another"),
+        "VIEWER_LOCAL_LIMIT": esc("viewer_local_limit"),
+        "BTN_PREV": esc("rewind_btn_prev"),
+        "BTN_NEXT": esc("rewind_btn_next"),
+        "BTN_DASHBOARD": esc("rewind_btn_dashboard"),
+        "BTN_EXPORT_PNG": esc("rewind_btn_export_png"),
+        "EXPORT_MODAL_TITLE": esc("rewind_export_modal_title"),
+        "EXPORT_MASK_NAMES": esc("rewind_export_mask_names"),
+        "EXPORT_DOWNLOAD_PNG": esc("rewind_export_download_png"),
+        "EXPORT_CHOOSE_PATH": esc("rewind_export_choose_path"),
+        "EXPORT_OPEN_FOLDER": esc("rewind_export_open_folder"),
+        "BTN_CLOSE": esc("btn_close"),
+        "CARD_SHARED_BADGE": esc("rewind_card_shared_badge"),
+        "VIEWER_I18N_JSON": _json_pour_script(viewer_i18n),
+    })
+
+
 def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_joueurs, catalogue, langue, date_loc, date_cible, data_inter=None):
     slides = []
     disabled_txt = tr(catalogue, langue, "disabled")
@@ -1984,7 +2469,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
     hero_i_sub = tr_pluriel(catalogue, langue, "kpi_targets_sg", "kpi_targets_pl", data_inter["uniques"]) if data_inter else disabled_txt
 
     slides.append(f"""
-    <div class="slide active">
+    <div class="slide active" data-slide-kind="intro">
       <p class="eyebrow">VRCRewind · {html.escape(titre_periode)}</p>
       <h2>{html.escape(tr(catalogue, langue, "rewind_intro_title"))}</h2>
       <p class="sub">{html.escape(tr(catalogue, langue, "rewind_intro_sub", periode=titre_periode, date_loc=date_loc, date_cible=date_cible))}</p>
@@ -2038,7 +2523,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
     if data_avtr and not data_avtr["vide"]:
         slides.append(f"""
-        <div class="slide">
+        <div class="slide" data-slide-kind="avatars_swaps">
           <p class="eyebrow">{html.escape(tr(catalogue, langue, "sec_avatars"))}</p>
           <h2>{html.escape(tr(catalogue, langue, "top_avatar_act"))}</h2>
           <div class="countup-strip">
@@ -2054,7 +2539,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
         if data_avtr.get("top_durees"):
             slides.append(f"""
-            <div class="slide">
+            <div class="slide" data-slide-kind="avatars_time">
               <p class="eyebrow">{html.escape(tr(catalogue, langue, "rewind_avtr_time_eyebrow"))}</p>
               <h2>{html.escape(tr(catalogue, langue, "rewind_avtr_time_title"))}</h2>
               <div class="slide-bars">{generer_barres_html(data_avtr["top_durees"][:5], catalogue, langue, "c-cyan")}</div>
@@ -2067,7 +2552,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
     if data_mondes and not data_mondes["vide"]:
         slides.append(f"""
-        <div class="slide">
+        <div class="slide" data-slide-kind="worlds_visits">
           <p class="eyebrow">{html.escape(tr(catalogue, langue, "rewind_worlds_discovered_eyebrow"))}</p>
           <h2>{html.escape(tr(catalogue, langue, "rewind_worlds_discovered_title"))}</h2>
           <div class="countup-pair">
@@ -2090,7 +2575,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
         if data_mondes.get("top_durees"):
             slides.append(f"""
-            <div class="slide">
+            <div class="slide" data-slide-kind="worlds_time">
               <p class="eyebrow">{html.escape(tr(catalogue, langue, "rewind_map_time_eyebrow"))}</p>
               <h2>{html.escape(tr(catalogue, langue, "rewind_map_time_title"))}</h2>
               <div class="slide-bars">{generer_barres_html(data_mondes["top_durees"][:5], catalogue, langue, "c-cyan")}</div>
@@ -2103,7 +2588,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
     if data_joueurs and not data_joueurs["vide"]:
         slides.append(f"""
-        <div class="slide">
+        <div class="slide" data-slide-kind="players_encounters">
           <p class="eyebrow">{html.escape(tr(catalogue, langue, "sec_joueurs"))}</p>
           <h2>{html.escape(tr(catalogue, langue, "top_player_joins"))}</h2>
           <div class="slide-bars">{generer_barres_html(data_joueurs["top_croisements"][:5], catalogue, langue, "c-amber")}</div>
@@ -2112,7 +2597,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
         if data_joueurs.get("top_durees"):
             slides.append(f"""
-            <div class="slide">
+            <div class="slide" data-slide-kind="players_time">
               <p class="eyebrow">{html.escape(tr(catalogue, langue, "rewind_player_time_eyebrow"))}</p>
               <h2>{html.escape(tr(catalogue, langue, "rewind_player_time_title"))}</h2>
               <div class="slide-bars">{generer_barres_html(data_joueurs["top_durees"][:5], catalogue, langue, "c-purple")}</div>
@@ -2125,7 +2610,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
 
     if data_inter and not data_inter["vide"]:
         slides.append(f"""
-        <div class="slide">
+        <div class="slide" data-slide-kind="interactions">
           <p class="eyebrow">{html.escape(tr(catalogue, langue, "sec_interactions"))}</p>
           <h2>{html.escape(tr(catalogue, langue, "top_inter_actions"))}</h2>
           <div class="slide-bars">{generer_barres_html(data_inter["top_actions"], catalogue, langue, "c-rose")}</div>
@@ -2141,7 +2626,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
     )
 
     slides.append(f"""
-    <div class="slide slide-end" data-closing="true">
+    <div class="slide slide-end" data-closing="true" data-slide-kind="end">
       <p class="eyebrow">{html.escape(tr(catalogue, langue, "rewind_end_eyebrow"))} · {html.escape(titre_periode)}</p>
       <h2>{html.escape(tr(catalogue, langue, "rewind_end_title"))}</h2>
       <div class="finale-banner is-{finale_mode}" id="finaleBanner" data-mode="{finale_mode}">
@@ -2153,6 +2638,8 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
       <p class="end-note">{html.escape(tr(catalogue, langue, "rewind_end_note"))}</p>
       <div class="end-actions">
         <button type="button" class="btn primary" onclick="recommencerRewind()">{html.escape(tr(catalogue, langue, "rewind_btn_restart"))}</button>
+        <button type="button" class="btn" onclick="ouvrirModalExportPng()">{html.escape(tr(catalogue, langue, "rewind_btn_export_png"))}</button>
+        <button type="button" class="btn" onclick="ouvrirModalPartage()">{html.escape(tr(catalogue, langue, "rewind_btn_share"))}</button>
         <button type="button" class="btn" onclick="fermerRewind()">{html.escape(tr(catalogue, langue, "rewind_btn_close"))}</button>
         <a class="btn btn-ghost" href="rewind_rapport.html">{html.escape(tr(catalogue, langue, "rewind_btn_dashboard"))}</a>
       </div>
@@ -2163,11 +2650,71 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
         for i in range(nb_etapes)
     )
 
+    snapshot_data = construire_snapshot_rewind(
+        titre_periode, data_avtr, data_mondes, data_joueurs, data_inter, catalogue, langue, anonymiser=False
+    )
+
     rw_i18n = {
         "slide_of": tr(catalogue, langue, "rewind_slide_of", cur="{cur}", total="{total}"),
         "btn_next": tr(catalogue, langue, "rewind_btn_next"),
         "btn_finish": tr(catalogue, langue, "rewind_btn_finish"),
         "end_eyebrow": tr(catalogue, langue, "rewind_end_eyebrow"),
+        "end_title": tr(catalogue, langue, "rewind_end_title"),
+        "end_sub": tr(catalogue, langue, "rewind_end_sub", avatars="{avatars}", mondes="{mondes}", joueurs="{joueurs}"),
+        "intro_title": tr(catalogue, langue, "rewind_intro_title"),
+        "intro_sub": tr(catalogue, langue, "rewind_intro_sub", periode="{periode}", date_loc="", date_cible=""),
+        "disabled": tr(catalogue, langue, "disabled"),
+        "kpi_avatars_label": tr(catalogue, langue, "kpi_avatars_label"),
+        "kpi_mondes_label": tr(catalogue, langue, "kpi_mondes_label"),
+        "kpi_joueurs_label": tr(catalogue, langue, "kpi_joueurs_label"),
+        "kpi_interactions_label": tr(catalogue, langue, "kpi_interactions_label"),
+        "kpi_swaps_sg": tr(catalogue, langue, "kpi_swaps_sg", n="{n}"),
+        "kpi_swaps_pl": tr(catalogue, langue, "kpi_swaps_pl", n="{n}"),
+        "kpi_visits_sg": tr(catalogue, langue, "kpi_visits_sg", n="{n}"),
+        "kpi_visits_pl": tr(catalogue, langue, "kpi_visits_pl", n="{n}"),
+        "kpi_encounters_sg": tr(catalogue, langue, "kpi_encounters_sg", n="{n}"),
+        "kpi_encounters_pl": tr(catalogue, langue, "kpi_encounters_pl", n="{n}"),
+        "kpi_targets_sg": tr(catalogue, langue, "kpi_targets_sg", n="{n}"),
+        "kpi_targets_pl": tr(catalogue, langue, "kpi_targets_pl", n="{n}"),
+        "sec_avatars": tr(catalogue, langue, "sec_avatars"),
+        "sec_joueurs": tr(catalogue, langue, "sec_joueurs"),
+        "sec_interactions": tr(catalogue, langue, "sec_interactions"),
+        "top_avatar_act": tr(catalogue, langue, "top_avatar_act"),
+        "rewind_avtr_swaps_label": tr(catalogue, langue, "rewind_avtr_swaps_label"),
+        "rewind_avtr_uniques_badge": tr(catalogue, langue, "rewind_avtr_uniques_badge", n="{n}"),
+        "rewind_avtr_time_eyebrow": tr(catalogue, langue, "rewind_avtr_time_eyebrow"),
+        "rewind_avtr_time_title": tr(catalogue, langue, "rewind_avtr_time_title"),
+        "rewind_worlds_discovered_eyebrow": tr(catalogue, langue, "rewind_worlds_discovered_eyebrow"),
+        "rewind_worlds_discovered_title": tr(catalogue, langue, "rewind_worlds_discovered_title"),
+        "rewind_worlds_discovered_label": tr(catalogue, langue, "rewind_worlds_discovered_label"),
+        "rewind_worlds_visits_label": tr(catalogue, langue, "rewind_worlds_visits_label"),
+        "rewind_map_time_eyebrow": tr(catalogue, langue, "rewind_map_time_eyebrow"),
+        "rewind_map_time_title": tr(catalogue, langue, "rewind_map_time_title"),
+        "top_player_joins": tr(catalogue, langue, "top_player_joins"),
+        "rewind_player_time_eyebrow": tr(catalogue, langue, "rewind_player_time_eyebrow"),
+        "rewind_player_time_title": tr(catalogue, langue, "rewind_player_time_title"),
+        "top_inter_actions": tr(catalogue, langue, "top_inter_actions"),
+        "verdict_rare_badge": tr(catalogue, langue, "verdict_rare_badge"),
+        "masked_player": tr(catalogue, langue, "rewind_masked_player", n="{n}"),
+        "export_ready": tr(catalogue, langue, "rewind_export_ready", w="{w}", h="{h}"),
+        "export_slide_ready": tr(catalogue, langue, "rewind_export_slide_ready", label="{label}", w="{w}", h="{h}"),
+        "export_slide_fallback": tr(catalogue, langue, "rewind_export_slide_fallback", w="{w}", h="{h}"),
+        "export_saving": tr(catalogue, langue, "rewind_export_saving"),
+        "export_saved_path": tr(catalogue, langue, "rewind_export_saved_path", path="{path}"),
+        "export_browser_started": tr(catalogue, langue, "rewind_export_browser_started", name="{name}"),
+        "export_failed": tr(catalogue, langue, "rewind_export_failed", error="{error}"),
+        "export_open_folder_err": tr(catalogue, langue, "rewind_export_open_folder_err", error="{error}"),
+        "export_downloaded": tr(catalogue, langue, "rewind_export_downloaded"),
+        "card_footer": tr(catalogue, langue, "rewind_card_footer"),
+        "card_shared_badge": tr(catalogue, langue, "rewind_card_shared_badge"),
+        "card_top_avatars": tr(catalogue, langue, "rewind_card_top_avatars"),
+        "card_top_worlds": tr(catalogue, langue, "rewind_card_top_worlds"),
+        "card_top_players": tr(catalogue, langue, "rewind_card_top_players"),
+        "card_top_interactions": tr(catalogue, langue, "rewind_card_top_interactions"),
+        "anonymized_badge": tr(catalogue, langue, "viewer_anonymized_badge"),
+        "share_json_ok": tr(catalogue, langue, "rewind_share_json_ok"),
+        "share_link_ok": tr(catalogue, langue, "rewind_share_link_ok"),
+        "share_link_too_long": tr(catalogue, langue, "rewind_share_link_too_long"),
     }
 
     return _rendre_template("rewind.html", {
@@ -2178,8 +2725,24 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
         "BTN_PREV": html.escape(tr(catalogue, langue, "rewind_btn_prev")),
         "BTN_NEXT": html.escape(tr(catalogue, langue, "rewind_btn_next")),
         "BTN_DASHBOARD": html.escape(tr(catalogue, langue, "rewind_btn_dashboard")),
+        "BTN_EXPORT_PNG": html.escape(tr(catalogue, langue, "rewind_btn_export_png")),
+        "BTN_SHARE": html.escape(tr(catalogue, langue, "rewind_btn_share")),
+        "EXPORT_MODAL_TITLE": html.escape(tr(catalogue, langue, "rewind_export_modal_title")),
+        "EXPORT_MODE_RECAP": html.escape(tr(catalogue, langue, "rewind_export_mode_recap")),
+        "EXPORT_MODE_SLIDE": html.escape(tr(catalogue, langue, "rewind_export_mode_slide")),
+        "EXPORT_MASK_NAMES": html.escape(tr(catalogue, langue, "rewind_export_mask_names")),
+        "EXPORT_DOWNLOAD_PNG": html.escape(tr(catalogue, langue, "rewind_export_download_png")),
+        "EXPORT_CHOOSE_PATH": html.escape(tr(catalogue, langue, "rewind_export_choose_path")),
+        "EXPORT_OPEN_FOLDER": html.escape(tr(catalogue, langue, "rewind_export_open_folder")),
+        "SHARE_MODAL_TITLE": html.escape(tr(catalogue, langue, "rewind_share_modal_title")),
+        "SHARE_LOCAL_NOTE": html.escape(tr(catalogue, langue, "rewind_share_local_note")),
+        "SHARE_DOWNLOAD_JSON": html.escape(tr(catalogue, langue, "rewind_share_download_json")),
+        "SHARE_COPY_LINK": html.escape(tr(catalogue, langue, "rewind_share_copy_link")),
+        "SHARE_OPEN_VIEWER": html.escape(tr(catalogue, langue, "rewind_share_open_viewer")),
+        "BTN_CLOSE": html.escape(tr(catalogue, langue, "btn_close")),
         "NB_ETAPES": str(nb_etapes),
         "RW_I18N_JSON": _json_pour_script(rw_i18n),
+        "REWIND_DATA_JSON": _json_pour_script(snapshot_data),
     })
 
 def analyser_interactions(hist_inter, noms_joueurs, noms_amis, catalogue=None, langue="fr", amis_set=None, amis_uniquement=False, top_n=5):
@@ -2371,21 +2934,28 @@ def generer_rewind(afficher_console=True):
     if exp["txt"]:
         ecrire_texte_atomique(FICHIER_RAPPORT_TXT, texte_brut)
 
-    rewind_dispo, date_loc, date_cible = est_rewind_interactif_actif(config, raw_avtr, raw_mondes, raw_joueurs, raw_inter)
+    etat_rewind = evaluer_fenetre_rewind(config)
+    rewind_dispo = etat_rewind["actif"]
+    date_loc = etat_rewind["date_reference"]
+    date_cible = f"{etat_rewind['fenetre_debut']}..{etat_rewind['fenetre_fin']}"
 
-    if rewind_dispo and exp["html"]:
-        page_rewind = construire_rewind_interactif(
-            titre_periode,
-            data_avtr,
-            data_mondes,
-            data_joueurs,
-            catalogue,
-            langue,
-            date_loc,
-            date_cible,
-            data_inter=data_inter,
-        )
+    if exp["html"]:
+        if rewind_dispo:
+            page_rewind = construire_rewind_interactif(
+                titre_periode,
+                data_avtr,
+                data_mondes,
+                data_joueurs,
+                catalogue,
+                langue,
+                date_loc,
+                date_cible,
+                data_inter=data_inter,
+            )
+        else:
+            page_rewind = construire_html_rewind_verrouille(etat_rewind, catalogue, langue)
         ecrire_texte_atomique(FICHIER_REWIND_INTERACTIF, page_rewind)
+        ecrire_texte_atomique(FICHIER_REWIND_VIEWER, construire_lecteur_snapshot(catalogue, langue))
 
     if exp["html"]:
         nb_amis = len(noms_amis) if isinstance(noms_amis, (dict, list)) else 0
@@ -2400,6 +2970,7 @@ def generer_rewind(afficher_console=True):
             config,
             data_inter=data_inter,
             nb_amis=nb_amis,
+            etat_rewind=etat_rewind,
         )
         ecrire_texte_atomique(FICHIER_RAPPORT_HTML, page_html)
 

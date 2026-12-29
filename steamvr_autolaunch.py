@@ -149,14 +149,66 @@ def _est_manifest_vrcrewind(chemin_manifest):
     return False
 
 
-def _resoudre_chemins_app(dossier_app=None, exe_path=None):
+def _extraire_exe_depuis_manifest(manifest_path):
+    if not manifest_path or not os.path.isfile(manifest_path):
+        return None
+    apps = _lire_json_dict(manifest_path).get("applications")
+    if not isinstance(apps, list):
+        return None
+    dossier_m = os.path.dirname(os.path.abspath(manifest_path))
+    for app in apps:
+        if not isinstance(app, dict) or str(app.get("app_key") or "").strip().lower() != APP_KEY:
+            continue
+        bin_win = str(app.get("binary_path_windows") or "").strip()
+        if not bin_win:
+            return None
+        cible = bin_win if os.path.isabs(bin_win) else os.path.join(dossier_m, bin_win)
+        cible_abs = os.path.abspath(cible)
+        if os.path.isfile(cible_abs):
+            return cible_abs
+    return None
+
+
+def _trouver_manifest_valide_enregistre(chemins_openvr):
+    if not chemins_openvr or not chemins_openvr.get("steamvr_detecte"):
+        return None, None
+    appconfig_path = chemins_openvr.get("appconfig_path")
+    paths = _lire_json_dict(appconfig_path).get("manifest_paths") if appconfig_path else None
+    if not isinstance(paths, list):
+        return None, None
+    for p in paths:
+        p_str = str(p).strip() if p is not None else ""
+        if not p_str or not _est_manifest_vrcrewind(p_str):
+            continue
+        exe_trouve = _extraire_exe_depuis_manifest(p_str)
+        if exe_trouve:
+            return os.path.abspath(p_str), exe_trouve
+    return None, None
+
+
+def _resoudre_chemins_app(dossier_app=None, exe_path=None, chemins_openvr=None):
     if exe_path:
         exe_abs = os.path.abspath(exe_path)
         dossier_abs = os.path.abspath(dossier_app) if dossier_app else os.path.dirname(exe_abs)
-    else:
-        dossier_abs = os.path.abspath(dossier_app or DOSSIER_SCRIPT)
-        exe_abs = os.path.join(dossier_abs, NOM_EXE_TRACKER)
+        return dossier_abs, exe_abs, os.path.join(dossier_abs, NOM_MANIFEST)
+
+    if dossier_app:
+        dossier_abs = os.path.abspath(dossier_app)
+        return dossier_abs, os.path.join(dossier_abs, NOM_EXE_TRACKER), os.path.join(dossier_abs, NOM_MANIFEST)
+
+    dossier_abs = os.path.abspath(DOSSIER_SCRIPT)
+    exe_abs = os.path.join(dossier_abs, NOM_EXE_TRACKER)
     manifest_abs = os.path.join(dossier_abs, NOM_MANIFEST)
+
+    if not getattr(sys, "frozen", False) and not os.path.isfile(exe_abs):
+        manifest_reg, exe_reg = _trouver_manifest_valide_enregistre(chemins_openvr)
+        if manifest_reg and exe_reg:
+            return os.path.dirname(manifest_reg), exe_reg, manifest_reg
+        exe_dist = os.path.join(dossier_abs, "dist", NOM_EXE_TRACKER)
+        if os.path.isfile(exe_dist):
+            dossier_dist = os.path.dirname(exe_dist)
+            return dossier_dist, exe_dist, os.path.join(dossier_dist, NOM_MANIFEST)
+
     return dossier_abs, exe_abs, manifest_abs
 
 
@@ -180,8 +232,10 @@ def _verifier_manifest_pointe_vers_exe(manifest_path, exe_path):
 
 
 def verifier_autolaunch(dossier_app=None, exe_path=None, vrpathreg_exe=None, fichier_vrpath=None):
-    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(dossier_app=dossier_app, exe_path=exe_path)
     chemins = detecter_chemins_openvr(vrpathreg_exe=vrpathreg_exe, fichier_vrpath=fichier_vrpath)
+    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(
+        dossier_app=dossier_app, exe_path=exe_path, chemins_openvr=chemins
+    )
 
     exe_existe = os.path.isfile(exe_abs)
     manifest_norm = _norm_chemin(manifest_abs)
@@ -231,8 +285,10 @@ def verifier_autolaunch(dossier_app=None, exe_path=None, vrpathreg_exe=None, fic
 
 
 def enregistrer_autolaunch(dossier_app=None, exe_path=None, vrpathreg_exe=None, fichier_vrpath=None):
-    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(dossier_app=dossier_app, exe_path=exe_path)
     chemins = detecter_chemins_openvr(vrpathreg_exe=vrpathreg_exe, fichier_vrpath=fichier_vrpath)
+    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(
+        dossier_app=dossier_app, exe_path=exe_path, chemins_openvr=chemins
+    )
 
     if not chemins["steamvr_detecte"] or not chemins["appconfig_path"]:
         raise ErreurSteamVR("SteamVR / OpenVR introuvable sur cet ordinateur.", code="steamvr_introuvable")
@@ -281,8 +337,10 @@ def enregistrer_autolaunch(dossier_app=None, exe_path=None, vrpathreg_exe=None, 
 
 
 def desenregistrer_autolaunch(dossier_app=None, exe_path=None, vrpathreg_exe=None, fichier_vrpath=None):
-    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(dossier_app=dossier_app, exe_path=exe_path)
     chemins = detecter_chemins_openvr(vrpathreg_exe=vrpathreg_exe, fichier_vrpath=fichier_vrpath)
+    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(
+        dossier_app=dossier_app, exe_path=exe_path, chemins_openvr=chemins
+    )
 
     if not chemins["steamvr_detecte"] or not chemins["appconfig_path"]:
         raise ErreurSteamVR("SteamVR / OpenVR introuvable sur cet ordinateur.", code="steamvr_introuvable")

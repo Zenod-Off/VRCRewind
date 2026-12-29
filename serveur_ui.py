@@ -1,8 +1,11 @@
+import base64
+import binascii
 import json
 import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -13,7 +16,10 @@ from urllib.parse import quote, urlparse
 from rewind import (
     APP_VERSION,
     charger_config,
+    charger_langues,
+    construire_html_rewind_verrouille,
     generer_rewind,
+    tr,
     verifier_mise_a_jour_github,
 )
 from steamvr_autolaunch import (
@@ -23,10 +29,17 @@ from steamvr_autolaunch import (
     verifier_autolaunch,
 )
 from storage import (
+    DOSSIER_EXPORTS,
     DOSSIER_SCRIPT,
     FICHIER_CONFIG,
     FICHIER_NOMS_AMIS,
+    REWIND_FENETRE_DEBUT_DEFAUT,
+    REWIND_FENETRE_FIN_DEFAUT,
     charger_json,
+    ecrire_octets_atomique,
+    evaluer_fenetre_rewind,
+    normaliser_mm_dd,
+    obtenir_dossier_exports_png,
     sauvegarder_json,
     verrou_donnees,
 )
@@ -35,12 +48,16 @@ from vrc_tracker import rattraper_logs_vrchat
 
 PORT = 8765
 MAX_IMPORT_SQLITE_OCTETS = 512 * 1024 * 1024
+MAX_EXPORT_PNG_OCTETS = 12 * 1024 * 1024
 ENTETE_SQLITE = b"SQLite format 3\x00"
+ENTETE_PNG = b"\x89PNG\r\n\x1a\n"
 RE_USR_ID = re.compile(r"^usr_[a-zA-Z0-9-]+$")
+RE_NOM_PNG_NETTOYAGE = re.compile(r"[^a-zA-Z0-9._-]+")
 FICHIERS_STATIQUES_AUTORISES = {
     "/": "/rewind_rapport.html",
     "/rewind_rapport.html": "/rewind_rapport.html",
     "/rewind_interactif.html": "/rewind_interactif.html",
+    "/rewind_viewer.html": "/rewind_viewer.html",
     "/vrcrewind.ico": "/vrcrewind.ico",
     "/favicon.ico": "/vrcrewind.ico",
 }
@@ -138,6 +155,124 @@ def obtenir_etat_update():
         "check_updates": bool(cfg.get("check_updates", True)),
         **copie,
     }
+
+
+def _sanitiser_nom_png(nom_brut):
+    base = os.path.basename(str(nom_brut or "").strip())
+    if base.lower().endswith(".png"):
+        base = base[:-4]
+    propre = RE_NOM_PNG_NETTOYAGE.sub("-", base).strip(".-_")[:80]
+    if not propre:
+        propre = "vrcrewind-export"
+    return f"{propre}.png"
+
+
+def _norm_dossier_export(chemin):
+    return os.path.normcase(os.path.normpath(os.path.abspath(str(chemin))))
+
+
+def _dossiers_exports_autorises():
+    dossiers = []
+    for candidat in (obtenir_dossier_exports_png(), os.path.abspath(DOSSIER_EXPORTS)):
+        if not candidat:
+            continue
+        norm = _norm_dossier_export(candidat)
+        if not any(_norm_dossier_export(d) == norm for d in dossiers):
+            dossiers.append(os.path.abspath(candidat))
+    return dossiers
+
+
+def sauvegarder_export_png(nom_fichier, octets_png, dossier_exports=None):
+    if not isinstance(octets_png, (bytes, bytearray)) or not octets_png:
+        raise ValueError("Image PNG vide.")
+    if len(octets_png) > MAX_EXPORT_PNG_OCTETS:
+        raise ValueError("Image PNG trop volumineuse.")
+    if not bytes(octets_png).startswith(ENTETE_PNG):
+        raise ValueError("Signature PNG invalide.")
+
+    nom_final = _sanitiser_nom_png(nom_fichier)
+    donnees = bytes(octets_png)
+
+    if dossier_exports is not None:
+        dossiers_essais = [(os.path.abspath(dossier_exports), False)]
+    else:
+        principal = obtenir_dossier_exports_png()
+        repli = os.path.abspath(DOSSIER_EXPORTS)
+        if _norm_dossier_export(principal) == _norm_dossier_export(repli):
+            dossiers_essais = [(repli, True)]
+        else:
+            dossiers_essais = [(principal, False), (repli, True)]
+
+    derniere_err = None
+    for dossier_cible, est_repli in dossiers_essais:
+        chemin_cible = os.path.abspath(os.path.join(dossier_cible, nom_final))
+        if _norm_dossier_export(os.path.dirname(chemin_cible)) != _norm_dossier_export(dossier_cible):
+            raise ValueError("Nom de fichier invalide.")
+        try:
+            ecrire_octets_atomique(chemin_cible, donnees)
+            return {
+                "ok": True,
+                "filename": nom_final,
+                "path": chemin_cible,
+                "folder": dossier_cible,
+                "bytes": len(donnees),
+                "fallback": est_repli,
+            }
+        except OSError as err:
+            derniere_err = err
+
+    raise derniere_err
+
+
+def resoudre_cible_dossier_export(chemin_demande=None, dossiers_autorises=None):
+    autorises = [os.path.abspath(d) for d in (dossiers_autorises or _dossiers_exports_autorises())]
+    autorises_norms = {_norm_dossier_export(d): d for d in autorises}
+
+    brut = str(chemin_demande or "").strip()
+    if not brut:
+        for d in autorises:
+            if os.path.isdir(d):
+                return d, None
+        return autorises[0], None
+
+    cible_abs = os.path.abspath(brut)
+    cible_norm = _norm_dossier_export(cible_abs)
+    if cible_norm in autorises_norms:
+        dossier = autorises_norms[cible_norm]
+        if not os.path.isdir(dossier):
+            raise FileNotFoundError(dossier)
+        return dossier, None
+
+    parent_norm = _norm_dossier_export(os.path.dirname(cible_abs))
+    if parent_norm in autorises_norms:
+        dossier = autorises_norms[parent_norm]
+        if os.path.isfile(cible_abs):
+            return dossier, cible_abs
+        if os.path.isdir(dossier):
+            return dossier, None
+        raise FileNotFoundError(dossier)
+
+    raise ValueError("Dossier non autorisé.")
+
+
+def ouvrir_dossier_exports(chemin_demande=None, dossiers_autorises=None):
+    dossier, fichier_cible = resoudre_cible_dossier_export(
+        chemin_demande=chemin_demande,
+        dossiers_autorises=dossiers_autorises,
+    )
+    if not os.path.isdir(dossier):
+        raise FileNotFoundError(dossier)
+
+    if os.name == "nt":
+        if fichier_cible and os.path.isfile(fichier_cible):
+            subprocess.Popen(["explorer.exe", f"/select,{fichier_cible}"])
+        else:
+            os.startfile(dossier)
+    else:
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([opener, dossier])
+
+    return {"ok": True, "folder": dossier, "selected": fichier_cible}
 
 
 def chemin_vrcx_defaut():
@@ -482,6 +617,47 @@ class RewindHandler(SimpleHTTPRequestHandler):
             return None
         return payload
 
+    def _envoyer_html(self, code_http, contenu_html, envoyer_corps=True):
+        reponse = str(contenu_html).encode("utf-8")
+        self.send_response(code_http)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(reponse)))
+        self.end_headers()
+        if envoyer_corps:
+            self.wfile.write(reponse)
+            self.wfile.flush()
+
+    def _verifier_acces_rewind(self, envoyer_corps=True):
+        cfg = charger_config()
+        etat = evaluer_fenetre_rewind(cfg)
+        if not etat["verrouille"]:
+            return True
+
+        accept = str(self.headers.get("Accept") or "").lower()
+        langue = cfg.get("langue", "fr")
+        catalogue = charger_langues()
+        if "application/json" in accept and "text/html" not in accept:
+            if envoyer_corps:
+                self._envoyer_json(
+                    403,
+                    {
+                        "ok": False,
+                        "code": "rewind_locked",
+                        "error": tr(catalogue, langue, "rewind_locked_title"),
+                        "rewind_etat": etat,
+                    },
+                )
+            else:
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            return False
+
+        page = construire_html_rewind_verrouille(etat, catalogue, langue)
+        self._envoyer_html(403, page, envoyer_corps=envoyer_corps)
+        return False
+
     def _resoudre_fichier_statique(self):
         chemin = urlparse(self.path).path
         return FICHIERS_STATIQUES_AUTORISES.get(chemin)
@@ -490,6 +666,8 @@ class RewindHandler(SimpleHTTPRequestHandler):
         cible = self._resoudre_fichier_statique()
         if cible is None:
             self.send_error(404, "Not Found")
+            return
+        if cible == "/rewind_interactif.html" and not self._verifier_acces_rewind(envoyer_corps=False):
             return
         self.path = cible
         super().do_HEAD()
@@ -514,10 +692,16 @@ class RewindHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/update-status":
             self._envoyer_json(200, obtenir_etat_update())
             return
+        if parsed.path == "/api/rewind/status":
+            etat = evaluer_fenetre_rewind(charger_config())
+            self._envoyer_json(200, {"ok": True, **etat})
+            return
 
         cible = FICHIERS_STATIQUES_AUTORISES.get(parsed.path)
         if cible is None:
             self._envoyer_json(404, {"ok": False, "error": "Ressource introuvable"})
+            return
+        if cible == "/rewind_interactif.html" and not self._verifier_acces_rewind(envoyer_corps=True):
             return
         self.path = cible
         super().do_GET()
@@ -533,6 +717,8 @@ class RewindHandler(SimpleHTTPRequestHandler):
             "/api/amis/sync-vrchat/cancel": self._gerer_post_sync_vrchat_cancel,
             "/api/steamvr/autolaunch": self._gerer_post_steamvr_autolaunch,
             "/api/logs/scan": self._gerer_post_scan_logs,
+            "/api/export/png": self._gerer_post_export_png,
+            "/api/export/open-folder": self._gerer_post_open_export_folder,
         }
         handler = routes.get(parsed.path)
         if handler:
@@ -575,20 +761,40 @@ class RewindHandler(SimpleHTTPRequestHandler):
                         if k in payload["modules"]:
                             cfg["modules"][k] = bool(payload["modules"][k])
 
+                if "rewind_force_unlock" in payload:
+                    val_unlock = bool(payload["rewind_force_unlock"])
+                    cfg["rewind_force_unlock"] = val_unlock
+                    cfg["rewind_interactif"]["debloquer_manuellement"] = val_unlock
+
                 if isinstance(payload.get("rewind_interactif"), dict):
                     ri = payload["rewind_interactif"]
-                    if "debloquer_manuellement" in ri:
-                        cfg["rewind_interactif"]["debloquer_manuellement"] = bool(ri["debloquer_manuellement"])
+                    if "debloquer_manuellement" in ri and "rewind_force_unlock" not in payload:
+                        val_unlock = bool(ri["debloquer_manuellement"])
+                        cfg["rewind_force_unlock"] = val_unlock
+                        cfg["rewind_interactif"]["debloquer_manuellement"] = val_unlock
                     if "date_declenchement" in ri and ri["date_declenchement"]:
                         cfg["rewind_interactif"]["date_declenchement"] = str(ri["date_declenchement"]).strip()
+                    if "fenetre_active" in ri:
+                        cfg["rewind_interactif"]["fenetre_active"] = bool(ri["fenetre_active"])
+                    if "fenetre_debut" in ri:
+                        cfg["rewind_interactif"]["fenetre_debut"] = normaliser_mm_dd(
+                            ri["fenetre_debut"],
+                            cfg["rewind_interactif"].get("fenetre_debut", REWIND_FENETRE_DEBUT_DEFAUT),
+                        )
+                    if "fenetre_fin" in ri:
+                        cfg["rewind_interactif"]["fenetre_fin"] = normaliser_mm_dd(
+                            ri["fenetre_fin"],
+                            cfg["rewind_interactif"].get("fenetre_fin", REWIND_FENETRE_FIN_DEFAUT),
+                        )
 
                 sauvegarder_json(FICHIER_CONFIG, cfg)
                 generer_rewind(afficher_console=False)
+                etat_rewind = evaluer_fenetre_rewind(cfg)
         except (OSError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as err:
             self._envoyer_json(500, {"ok": False, "error": f"Erreur génération rapport : {err}"})
             return
 
-        self._envoyer_json(200, {"ok": True, "config": cfg})
+        self._envoyer_json(200, {"ok": True, "config": cfg, "rewind_etat": etat_rewind})
 
     def _gerer_post_amis_toggle(self):
         payload = self._lire_json_corps(limite=256 * 1024)
@@ -860,6 +1066,59 @@ class RewindHandler(SimpleHTTPRequestHandler):
 
         self._envoyer_json(200, resultat)
 
+    def _gerer_post_export_png(self):
+        content_type = str(self.headers.get("Content-Type") or "").lower()
+        limite_corps = int(MAX_EXPORT_PNG_OCTETS * 1.45) + 4096
+        brut = self._lire_corps(limite=limite_corps)
+        if brut is False:
+            self._envoyer_json(413, {"ok": False, "error": "Image PNG trop volumineuse."})
+            return
+        if brut is None:
+            self._envoyer_json(400, {"ok": False, "error": "Requête invalide."})
+            return
+
+        try:
+            if "image/png" in content_type:
+                nom = self.headers.get("X-Filename") or "vrcrewind-export.png"
+                octets_png = brut
+            else:
+                payload = json.loads(brut.decode("utf-8", errors="replace") if brut else "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError("Payload JSON invalide.")
+                nom = payload.get("filename") or "vrcrewind-export.png"
+                data_url = str(payload.get("data_url") or "").strip()
+                prefixe = "data:image/png;base64,"
+                if not data_url.startswith(prefixe):
+                    raise ValueError("Données PNG base64 invalides.")
+                b64_part = data_url[len(prefixe):].strip()
+                octets_png = base64.b64decode(b64_part, validate=True)
+            resultat = sauvegarder_export_png(nom, octets_png)
+        except (ValueError, json.JSONDecodeError, binascii.Error) as err:
+            self._envoyer_json(400, {"ok": False, "error": str(err)})
+            return
+        except OSError as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur écriture PNG : {err}"})
+            return
+
+        self._envoyer_json(200, resultat)
+
+    def _gerer_post_open_export_folder(self):
+        payload = self._lire_json_corps(limite=16 * 1024, vide_autorise=True)
+        if payload is None:
+            return
+        try:
+            resultat = ouvrir_dossier_exports(payload.get("path"))
+        except ValueError as err:
+            self._envoyer_json(400, {"ok": False, "error": str(err)})
+            return
+        except FileNotFoundError as err:
+            self._envoyer_json(404, {"ok": False, "error": f"Dossier introuvable : {err}"})
+            return
+        except (OSError, subprocess.SubprocessError) as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur ouverture dossier : {err}"})
+            return
+        self._envoyer_json(200, resultat)
+
     def log_message(self, format, *args):
         pass
 
@@ -867,6 +1126,9 @@ class RewindHandler(SimpleHTTPRequestHandler):
 def _lancer_fenetre_native(url, titre="VRCRewind"):
     _securiser_flux_console()
     import webview
+
+    if isinstance(getattr(webview, "settings", None), dict):
+        webview.settings["ALLOW_DOWNLOADS"] = True
 
     webview.create_window(
         titre,

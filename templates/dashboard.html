@@ -59,6 +59,32 @@
       color: var(--btn-primary-text);
       border-color: var(--btn-primary-border);
     }
+    .badge-rewind-locked {
+      background: var(--surface-2);
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+      cursor: default;
+    }
+    .btn-viewer-link {
+      background: transparent;
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    .btn-viewer-link:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+    }
     .badge-update {
       background: var(--accent-soft);
       border: 1px solid var(--accent-border);
@@ -529,6 +555,7 @@
       <button type="button" id="steamvrBtn" class="btn-secondary hidden" onclick="basculerSteamvrAutolaunch()"></button>
       <button type="button" id="manageFriendsBtn" class="btn-secondary" onclick="ouvrirModalAmis()">{{BTN_MANAGE_FRIENDS}}</button>
       <button type="button" id="scanLogsBtn" class="btn-subtle" title="{{BTN_SCAN_LOGS_TITLE}}" onclick="analyserLogsLocaux()">{{BTN_SCAN_LOGS}}</button>
+      <a class="btn-viewer-link" href="rewind_viewer.html" title="{{BTN_SNAPSHOT_VIEWER_TITLE}}">{{BTN_SNAPSHOT_VIEWER}}</a>
       <input id="vrcxFileInput" type="file" accept=".sqlite3,.sqlite,.db" class="hidden" onchange="importerFichierSqlite(this)">
       <span class="cfg-status" id="cfgStatus"></span>
     </div>
@@ -654,6 +681,7 @@
 
   <script>
     const I18N = {{I18N_JSON}};
+    const REWIND_ETAT = {{REWIND_ETAT_JSON}};
 
     function filtrer(cat, btn) {
       document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
