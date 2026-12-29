@@ -32,9 +32,10 @@ from storage import (
     ecrire_texte_atomique,
     evaluer_fenetre_rewind,
     normaliser_config_rewind,
+    verrou_donnees,
 )
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 GITHUB_REPO = "Zenod-Off/VRCRewind"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_USER_AGENT = f"VRCRewind/{APP_VERSION} (https://github.com/{GITHUB_REPO})"
@@ -65,7 +66,7 @@ def _json_pour_script(donnees):
 
 LANGUES_DEFAUT = {
     "fr": {
-        "all_history": "tout l'historique",
+        "all_history": "Historique complet",
         "generated_on": "Généré en local le {date}",
         "period_badge": "Période : {periode}",
         "disabled": "Désactivé",
@@ -76,14 +77,14 @@ LANGUES_DEFAUT = {
         "kpi_interactions_label": "Interactions",
         "kpi_avatars_val": "{uniques} uniques · {chgts} changements",
         "kpi_mondes_val": "{uniques} mondes · {entrees} visites",
-        "kpi_joueurs_val": "{uniques} joueurs · {total} croisements",
+        "kpi_joueurs_val": "{uniques} joueurs · {total} rencontres",
         "kpi_interactions_val": "{total} actions · {cibles} cibles",
         "kpi_swaps_sg": "{n} changement",
         "kpi_swaps_pl": "{n} changements",
         "kpi_visits_sg": "{n} visite",
         "kpi_visits_pl": "{n} visites",
-        "kpi_encounters_sg": "{n} croisement",
-        "kpi_encounters_pl": "{n} croisements",
+        "kpi_encounters_sg": "{n} rencontre",
+        "kpi_encounters_pl": "{n} rencontres",
         "kpi_targets_sg": "{n} cible",
         "kpi_targets_pl": "{n} cibles",
         "kpi_variety_ratio": "{pct} % variété",
@@ -114,7 +115,7 @@ LANGUES_DEFAUT = {
         "no_duration_data": "Pas assez de données pour calculer une durée.",
         "avatar_summary": "{uniques} avatars uniques · {chgts} changements",
         "top_avatar_act": "Top activations",
-        "top_avatar_dur": "Temps cumulé estimé",
+        "top_avatar_dur": "Temps porté estimé",
         "count_times": "{n} fois",
         "count_visits": "{n} visites",
         "count_visit_sg": "{n} visite",
@@ -142,7 +143,7 @@ LANGUES_DEFAUT = {
         "verdict_avtr_balanced": "Équilibre entre tes valeurs sûres et tes essais.",
         "world_summary": "{uniques} mondes uniques · {entrees} visites",
         "top_world_visits": "Top mondes visités",
-        "top_world_dur": "Temps passé par monde",
+        "top_world_dur": "Temps sur place estimé",
         "verdict_world_egg_title": "Atlas vivant",
         "verdict_world_egg": "10 000+ mondes uniques explorés : tu es littéralement la carte de VRChat.",
         "verdict_world_u4_title": "Cartographe du Métavers",
@@ -171,8 +172,8 @@ LANGUES_DEFAUT = {
         "verdict_map_base": "Des visites légères sans rester scotché au même endroit.",
         "rewind_avtr_swaps_label": "Total des changements d'avatars",
         "rewind_avtr_uniques_badge": "{n} uniques",
-        "rewind_avtr_time_eyebrow": "Temps en avatar",
-        "rewind_avtr_time_title": "Top 5 des avatars par temps passé",
+        "rewind_avtr_time_eyebrow": "Temps porté",
+        "rewind_avtr_time_title": "Top 5 des avatars les plus portés",
         "verdict_avtr_time_egg_title": "Fusion de pixels",
         "verdict_avtr_time_egg": "5 000+ heures dans un seul avatar : impossible de savoir où tu t'arrêtes et où le mesh commence.",
         "verdict_avtr_time_t4_title": "Identité figée",
@@ -189,10 +190,10 @@ LANGUES_DEFAUT = {
         "rewind_worlds_discovered_title": "Mondes uniques découverts",
         "rewind_worlds_discovered_label": "Mondes uniques explorés",
         "rewind_worlds_visits_label": "Changements de mondes / visites",
-        "rewind_map_time_eyebrow": "Temps passé",
-        "rewind_map_time_title": "Top 5 des maps par temps passé",
-        "rewind_player_time_eyebrow": "Temps ensemble",
-        "rewind_player_time_title": "Top 5 des joueurs par temps passé ensemble",
+        "rewind_map_time_eyebrow": "Temps sur place",
+        "rewind_map_time_title": "Top 5 des mondes où tu as passé le plus de temps",
+        "rewind_player_time_eyebrow": "Temps partagé",
+        "rewind_player_time_title": "Top 5 des joueurs avec qui tu as passé le plus de temps",
         "verdict_player_time_egg_title": "Lien d'instance éternel",
         "verdict_player_time_egg": "5 000+ heures ensemble : même un crash de serveur ne vous séparerait pas.",
         "verdict_player_time_t4_title": "Colocation virtuelle",
@@ -205,9 +206,9 @@ LANGUES_DEFAUT = {
         "verdict_player_time_t1": "Déjà plusieurs heures agréables passées dans la même instance.",
         "verdict_player_time_base_title": "Croisement éclair",
         "verdict_player_time_base": "Quelques salutations rapides entre deux portails.",
-        "player_summary": "{uniques} joueurs uniques · {total} croisements",
+        "player_summary": "{uniques} joueurs uniques · {total} rencontres",
         "top_player_joins": "Joueurs les plus croisés",
-        "top_player_dur": "Temps ensemble estimé",
+        "top_player_dur": "Temps partagé estimé",
         "aka_prefix": "ex : {noms}",
         "prev_pseudos_title": "Anciens pseudos : {noms}",
         "no_friends_configured": "Le filtre « Amis uniquement » est actif, mais ta liste d'amis (noms_amis.json) est vide.",
@@ -307,6 +308,9 @@ LANGUES_DEFAUT = {
         "verdict_inter_active": "Gestion active : tu ajustes régulièrement ton confort en jeu.",
         "verdict_inter_strict": "Modération soutenue : tu fais le ménage sans hésiter.",
         "rewind_finale_ok": "Félicitations, vous n'êtes pas un puant !",
+        "rewind_finale_t2": "Ça commence à ressembler à une seconde vie.",
+        "rewind_finale_t3": "Tu connais les portails mieux que ton quartier.",
+        "rewind_finale_t4": "VRChat devrait te verser une prime de fidélité.",
         "rewind_finale_storm": "Aie pitié pour les serveurs de VRChat",
         "action_mute": "Mute",
         "action_unmute": "Unmute",
@@ -382,7 +386,7 @@ LANGUES_DEFAUT = {
         "viewer_source_file": "Fichier : {name}",
     },
     "en": {
-        "all_history": "all history",
+        "all_history": "Full history",
         "generated_on": "Generated locally on {date}",
         "period_badge": "Period: {periode}",
         "disabled": "Disabled",
@@ -431,7 +435,7 @@ LANGUES_DEFAUT = {
         "no_duration_data": "Not enough data to calculate a duration.",
         "avatar_summary": "{uniques} unique avatars · {chgts} swaps",
         "top_avatar_act": "Top swaps",
-        "top_avatar_dur": "Estimated total time",
+        "top_avatar_dur": "Estimated time worn",
         "count_times": "{n}×",
         "count_visits": "{n} visits",
         "count_visit_sg": "{n} visit",
@@ -459,7 +463,7 @@ LANGUES_DEFAUT = {
         "verdict_avtr_balanced": "Balanced mix between go-to avatars and experiments.",
         "world_summary": "{uniques} unique worlds · {entrees} visits",
         "top_world_visits": "Most visited worlds",
-        "top_world_dur": "Time spent per world",
+        "top_world_dur": "Estimated time per world",
         "verdict_world_egg_title": "Living Atlas",
         "verdict_world_egg": "10,000+ unique worlds explored: you are literally the map of VRChat.",
         "verdict_world_u4_title": "Metaverse Cartographer",
@@ -488,8 +492,8 @@ LANGUES_DEFAUT = {
         "verdict_map_base": "Light drop-ins without getting glued to a single spot.",
         "rewind_avtr_swaps_label": "Total avatar swaps",
         "rewind_avtr_uniques_badge": "{n} unique",
-        "rewind_avtr_time_eyebrow": "Avatar time",
-        "rewind_avtr_time_title": "Top 5 avatars by time spent",
+        "rewind_avtr_time_eyebrow": "Time worn",
+        "rewind_avtr_time_title": "Top 5 most-worn avatars",
         "verdict_avtr_time_egg_title": "Pixel Fusion",
         "verdict_avtr_time_egg": "5,000+ hours in a single avatar: nobody can tell where you end and the mesh begins.",
         "verdict_avtr_time_t4_title": "Locked Identity",
@@ -507,8 +511,8 @@ LANGUES_DEFAUT = {
         "rewind_worlds_discovered_label": "Unique worlds explored",
         "rewind_worlds_visits_label": "World hops / visits",
         "rewind_map_time_eyebrow": "Time spent",
-        "rewind_map_time_title": "Top 5 maps by time spent",
-        "rewind_player_time_eyebrow": "Time together",
+        "rewind_map_time_title": "Top 5 worlds by time spent",
+        "rewind_player_time_eyebrow": "Shared time",
         "rewind_player_time_title": "Top 5 players by time spent together",
         "verdict_player_time_egg_title": "Soulbound Instance",
         "verdict_player_time_egg": "5,000+ hours together: not even a server crash could keep you apart.",
@@ -524,7 +528,7 @@ LANGUES_DEFAUT = {
         "verdict_player_time_base": "A few quick hellos between portals.",
         "player_summary": "{uniques} unique players · {total} encounters",
         "top_player_joins": "Most encountered players",
-        "top_player_dur": "Estimated time together",
+        "top_player_dur": "Estimated shared time",
         "aka_prefix": "prev: {noms}",
         "prev_pseudos_title": "Previous names: {noms}",
         "no_friends_configured": "\"Friends only\" filter is enabled, but your friends list (noms_amis.json) is empty.",
@@ -624,6 +628,9 @@ LANGUES_DEFAUT = {
         "verdict_inter_active": "Active control: regularly tuning your comfort settings.",
         "verdict_inter_strict": "Heavy moderation: keeping your space clean decisively.",
         "rewind_finale_ok": "Congrats, you actually go outside!",
+        "rewind_finale_t2": "Starting to look like a second life.",
+        "rewind_finale_t3": "You know portals better than your own neighborhood.",
+        "rewind_finale_t4": "VRChat owes you a loyalty bonus at this point.",
         "rewind_finale_storm": "Have mercy on VRChat's servers",
         "action_mute": "Mute",
         "action_unmute": "Unmute",
@@ -703,17 +710,29 @@ LANGUES_DEFAUT = {
 
 ANCIENNES_VALEURS_LANGUES = {
     "fr": {
+        "all_history": "tout l'historique",
         "kpi_avatars_val": "{uniques} uniques / {chgts} chgts",
         "kpi_mondes_val": "{uniques} uniques / {entrees} visites",
-        "kpi_joueurs_val": "{uniques} croisés",
+        "kpi_joueurs_val": ("{uniques} croisés", "{uniques} joueurs · {total} croisements"),
+        "kpi_encounters_sg": "{n} croisement",
+        "kpi_encounters_pl": "{n} croisements",
         "kpi_interactions_val": "{total} actions / {cibles} cibles",
         "avatar_summary": "Changements : {chgts} | Avatars uniques : {uniques}",
         "world_summary": "Entrées enregistrées : {entrees} | Mondes uniques : {uniques}",
-        "player_summary": "Joueurs uniques croisés : {uniques}",
+        "player_summary": ("Joueurs uniques croisés : {uniques}", "{uniques} joueurs uniques · {total} croisements"),
         "interaction_summary": "Actions enregistrées : {total} | Cibles uniques : {cibles}",
         "count_visits": "{n} visite(s)",
         "sec_mondes": "Mondes & Maps",
         "top_inter_actions": "Répartition par type",
+        "top_avatar_dur": "Temps cumulé estimé",
+        "top_world_dur": "Temps passé par monde",
+        "top_player_dur": "Temps ensemble estimé",
+        "rewind_avtr_time_eyebrow": "Temps en avatar",
+        "rewind_avtr_time_title": "Top 5 des avatars par temps passé",
+        "rewind_map_time_eyebrow": "Temps passé",
+        "rewind_map_time_title": "Top 5 des maps par temps passé",
+        "rewind_player_time_eyebrow": "Temps ensemble",
+        "rewind_player_time_title": "Top 5 des joueurs par temps passé ensemble",
         "rewind_intro_sub": "Date locale détectée : {date_loc} — Cible : {date_cible}",
         "verdict_avtr_loyal": "Fidélité absolue : tu n'as pas lâché le même avatar.",
         "verdict_world_explorer": "Explorateur : tu enchaînes les mondes.",
@@ -739,6 +758,7 @@ ANCIENNES_VALEURS_LANGUES = {
         "verdict_avtr_t6_title": "Panthéon des Formes",
     },
     "en": {
+        "all_history": "all history",
         "kpi_avatars_val": "{uniques} unique / {chgts} swaps",
         "kpi_mondes_val": "{uniques} unique / {entrees} visits",
         "kpi_joueurs_val": "{uniques} met",
@@ -750,6 +770,13 @@ ANCIENNES_VALEURS_LANGUES = {
         "count_visits": "{n} visit(s)",
         "sec_mondes": "Worlds & Maps",
         "top_inter_actions": "Breakdown by type",
+        "top_avatar_dur": "Estimated total time",
+        "top_world_dur": "Time spent per world",
+        "top_player_dur": "Estimated time together",
+        "rewind_avtr_time_eyebrow": "Avatar time",
+        "rewind_avtr_time_title": "Top 5 avatars by time spent",
+        "rewind_map_time_title": "Top 5 maps by time spent",
+        "rewind_player_time_eyebrow": "Time together",
         "rewind_intro_sub": "Local date detected: {date_loc} — Target: {date_cible}",
         "verdict_avtr_loyal": "Total loyalty: you stuck to the exact same avatar.",
         "verdict_world_explorer": "Explorer: hopping from world to world.",
@@ -785,10 +812,13 @@ def charger_langues():
         if not isinstance(perso, dict):
             perso = {}
         anciennes = ANCIENNES_VALEURS_LANGUES.get(code_langue, {})
-        perso_filtre = {
-            k: v for k, v in perso.items()
-            if not (k in anciennes and v == anciennes[k])
-        }
+        perso_filtre = {}
+        for k, v in perso.items():
+            if k in anciennes:
+                anc = anciennes[k]
+                if (v in anc) if isinstance(anc, (tuple, list, set)) else (v == anc):
+                    continue
+            perso_filtre[k] = v
         fusion[code_langue] = {**textes_defaut, **perso_filtre}
 
     for code_langue, textes_perso in pack.items():
@@ -796,7 +826,9 @@ def charger_langues():
             fusion[code_langue] = {**LANGUES_DEFAUT["en"], **textes_perso}
 
     if not os.path.exists(FICHIER_LANGUES):
-        sauvegarder_json(FICHIER_LANGUES, fusion)
+        with verrou_donnees():
+            if not os.path.exists(FICHIER_LANGUES):
+                sauvegarder_json(FICHIER_LANGUES, fusion)
 
     return fusion
 
@@ -874,7 +906,8 @@ def charger_config():
     config_a_jour.pop("theme", None)
 
     if cfg != config_a_jour:
-        sauvegarder_json(FICHIER_CONFIG, config_a_jour)
+        with verrou_donnees():
+            sauvegarder_json(FICHIER_CONFIG, config_a_jour)
 
     return config_a_jour
 
@@ -1379,20 +1412,43 @@ def evaluer_verdict_interactions(total, catalogue, langue):
     return tr(catalogue, langue, f"{cle}_title"), tr(catalogue, langue, cle), rare
 
 
+FINALE_MODES_VALIDES = ("fireworks", "storm", "none")
+
+
 def evaluer_verdict_final(data_avtr, data_mondes, data_joueurs, data_inter, catalogue, langue):
     av_uniques = int(data_avtr.get("uniques", 0)) if isinstance(data_avtr, dict) and not data_avtr.get("vide") else 0
     max_map_sec = int(data_mondes.get("max_duree_sec", 0)) if isinstance(data_mondes, dict) and not data_mondes.get("vide") else 0
     j_uniques = int(data_joueurs.get("uniques", 0)) if isinstance(data_joueurs, dict) and not data_joueurs.get("vide") else 0
     inter_total = int(data_inter.get("total", 0)) if isinstance(data_inter, dict) and not data_inter.get("vide") else 0
 
-    intensif = (
+    if (
+        av_uniques >= 1_000
+        or max_map_sec >= 250 * 3600
+        or j_uniques >= 5_000
+        or inter_total >= 10_000
+    ):
+        return "storm", tr(catalogue, langue, "rewind_finale_storm")
+    if (
         av_uniques >= 500
         or max_map_sec >= 100 * 3600
         or j_uniques >= 2_500
         or inter_total >= 5_000
-    )
-    if intensif:
-        return "storm", tr(catalogue, langue, "rewind_finale_storm")
+    ):
+        return "none", tr(catalogue, langue, "rewind_finale_t4")
+    if (
+        av_uniques >= 250
+        or max_map_sec >= 50 * 3600
+        or j_uniques >= 1_000
+        or inter_total >= 1_500
+    ):
+        return "none", tr(catalogue, langue, "rewind_finale_t3")
+    if (
+        av_uniques >= 100
+        or max_map_sec >= 20 * 3600
+        or j_uniques >= 300
+        or inter_total >= 500
+    ):
+        return "none", tr(catalogue, langue, "rewind_finale_t2")
     return "fireworks", tr(catalogue, langue, "rewind_finale_ok")
 
 
@@ -2325,7 +2381,7 @@ def construire_snapshot_rewind(titre_periode, data_avtr, data_mondes, data_joueu
             "interactions": bloc_inter,
         },
         "finale": {
-            "mode": finale_mode if finale_mode in ("fireworks", "storm") else "fireworks",
+            "mode": finale_mode if finale_mode in FINALE_MODES_VALIDES else "none",
             "text": _sanitiser_texte_snapshot(finale_texte, 160),
         },
     }
@@ -2344,7 +2400,7 @@ def valider_snapshot_rewind(data):
         bloc = summary.get(cle)
         if not isinstance(bloc, dict) or not isinstance(bloc.get("enabled"), bool):
             return False
-    if finale.get("mode") not in ("fireworks", "storm"):
+    if finale.get("mode") not in FINALE_MODES_VALIDES:
         return False
     return True
 
@@ -2465,7 +2521,7 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
     <div class="slide active" data-slide-kind="intro">
       <p class="eyebrow">VRCRewind · {html.escape(titre_periode)}</p>
       <h2>{html.escape(tr(catalogue, langue, "rewind_intro_title"))}</h2>
-      <p class="sub">{html.escape(tr(catalogue, langue, "rewind_intro_sub", periode=titre_periode, date_loc=date_loc, date_cible=date_cible))}</p>
+      <p class="sub">{html.escape(tr(catalogue, langue, "rewind_intro_sub", periode=titre_periode.lower(), date_loc=date_loc, date_cible=date_cible))}</p>
       <div class="hero-grid">
         <div class="hero-box">
           <span class="hero-label">{html.escape(tr(catalogue, langue, "kpi_avatars_label"))}</span>
@@ -2791,28 +2847,38 @@ def _imprimer_sur(texte):
 
 
 def generer_rewind(afficher_console=True):
-    config = charger_config()
-    catalogue = charger_langues()
-    langue = config["langue"]
-    periode = config["periode"]
-    mods = config["modules"]
-    exp = config["export"]
-    amis_uniquement = bool(config.get("amis_uniquement", False))
-    top_n = config.get("top_n", 5)
+    with verrou_donnees():
+        config = charger_config()
+        catalogue = charger_langues()
+        langue = config["langue"]
+        periode = config["periode"]
+        mods = config["modules"]
+        exp = config["export"]
+        amis_uniquement = bool(config.get("amis_uniquement", False))
+        top_n = config.get("top_n", 5)
 
-    noms_avatars = charger_json(FICHIER_NOMS, {})
-    noms_mondes = charger_json(FICHIER_NOMS_MONDES, {})
-    noms_joueurs = charger_json(FICHIER_NOMS_JOUEURS, {})
-    noms_amis = charger_json(FICHIER_NOMS_AMIS, {})
-    raw_pseudos = charger_json(FICHIER_HISTORIQUE_PSEUDOS, {})
-    tags_map = charger_json(FICHIER_TAGS, {})
+        noms_avatars = charger_json(FICHIER_NOMS, {})
+        noms_mondes = charger_json(FICHIER_NOMS_MONDES, {})
+        noms_joueurs = charger_json(FICHIER_NOMS_JOUEURS, {})
+        noms_amis = charger_json(FICHIER_NOMS_AMIS, {})
+        raw_pseudos = charger_json(FICHIER_HISTORIQUE_PSEUDOS, {})
+        tags_map = charger_json(FICHIER_TAGS, {})
+
+        raw_avtr = charger_json(FICHIER_AVATARS, [])
+        raw_mondes = charger_json(FICHIER_MONDES, [])
+        raw_joueurs = charger_json(FICHIER_JOUEURS, [])
+        raw_inter = charger_json(FICHIER_INTERACTIONS, [])
+
+        if not os.path.exists(FICHIER_NOMS):
+            sauvegarder_json(FICHIER_NOMS, noms_avatars)
+        if not os.path.exists(FICHIER_NOMS_MONDES):
+            sauvegarder_json(FICHIER_NOMS_MONDES, noms_mondes)
+        if not os.path.exists(FICHIER_NOMS_JOUEURS):
+            sauvegarder_json(FICHIER_NOMS_JOUEURS, noms_joueurs)
+        if not os.path.exists(FICHIER_NOMS_AMIS):
+            sauvegarder_json(FICHIER_NOMS_AMIS, noms_amis)
 
     amis_set = construire_ensemble_amis(noms_amis)
-
-    raw_avtr = charger_json(FICHIER_AVATARS, [])
-    raw_mondes = charger_json(FICHIER_MONDES, [])
-    raw_joueurs = charger_json(FICHIER_JOUEURS, [])
-    raw_inter = charger_json(FICHIER_INTERACTIONS, [])
     index_pseudos = construire_historique_pseudos(raw_joueurs, raw_pseudos)
 
     titre_periode = periode if periode else tr(catalogue, langue, "all_history")
@@ -2856,15 +2922,6 @@ def generer_rewind(afficher_console=True):
         if mods["interactions"]
         else None
     )
-
-    if not os.path.exists(FICHIER_NOMS):
-        sauvegarder_json(FICHIER_NOMS, noms_avatars)
-    if not os.path.exists(FICHIER_NOMS_MONDES):
-        sauvegarder_json(FICHIER_NOMS_MONDES, noms_mondes)
-    if not os.path.exists(FICHIER_NOMS_JOUEURS):
-        sauvegarder_json(FICHIER_NOMS_JOUEURS, noms_joueurs)
-    if not os.path.exists(FICHIER_NOMS_AMIS):
-        sauvegarder_json(FICHIER_NOMS_AMIS, noms_amis)
 
     texte_brut = construire_texte_brut(titre_complet, data_avtr, data_mondes, data_joueurs, catalogue, langue, data_inter=data_inter)
     if afficher_console:

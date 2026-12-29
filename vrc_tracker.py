@@ -2,10 +2,12 @@ import glob
 import os
 import re
 import subprocess
+import sys
+import threading
 import time
 
 from storage import (
-    DOSSIER_SCRIPT,
+    DOSSIER_RESSOURCES,
     FICHIER_AVATARS,
     FICHIER_CONFIG,
     FICHIER_HISTORIQUE_PSEUDOS,
@@ -18,6 +20,30 @@ from storage import (
     sauvegarder_json,
     verrou_donnees,
 )
+
+
+def _securiser_flux_console():
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    elif hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    elif hasattr(sys.stderr, "reconfigure"):
+        try:
+            sys.stderr.reconfigure(errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def _attendre(secondes, stop_event=None):
+    if stop_event is not None:
+        return stop_event.wait(secondes)
+    time.sleep(secondes)
+    return False
 
 CONFIG_DEFAUT = {
     "intervalle_scan_sec": 1.0,
@@ -511,9 +537,9 @@ def _maj_pseudo_json(usr_id, pseudo, horodatage, hist_pseudos):
     return ancien_pseudo
 
 
-def attendre_vrchat():
+def attendre_vrchat(stop_event=None):
     annonce_faite = False
-    while True:
+    while not (stop_event and stop_event.is_set()):
         if vrchat_est_lance():
             if annonce_faite:
                 print("\nVRChat.exe détecté -> reprise de la surveillance.")
@@ -521,10 +547,11 @@ def attendre_vrchat():
         if not annonce_faite:
             print("En attente de VRChat.exe (veille légère)...")
             annonce_faite = True
-        time.sleep(INTERVALLE_VEILLE_VRC_SEC)
+        if _attendre(INTERVALLE_VEILLE_VRC_SEC, stop_event):
+            return
 
 
-def surveiller_log(config):
+def surveiller_log(config, stop_event=None):
     intervalle = config["intervalle_scan_sec"]
     suivre_vrc = config["suivre_processus_vrchat"]
     mods = config["modules"]
@@ -560,7 +587,7 @@ def surveiller_log(config):
     log_actuel = trouver_dernier_log()
     if not log_actuel:
         print("Aucun log VRChat trouvé.")
-        time.sleep(intervalle)
+        _attendre(intervalle, stop_event)
         return
 
     print(f"Surveillance en continu de : {os.path.basename(log_actuel)}")
@@ -570,11 +597,13 @@ def surveiller_log(config):
 
     with open(log_actuel, "r", encoding="utf-8", errors="ignore") as f:
         for ligne_init in f:
+            if stop_event and stop_event.is_set():
+                return
             parseur.initialiser_ligne(ligne_init, noms_avatars)
 
         f.seek(0, os.SEEK_END)
 
-        while True:
+        while not (stop_event and stop_event.is_set()):
             ligne = f.readline()
             if not ligne:
                 nouveau_log = trouver_dernier_log()
@@ -589,7 +618,8 @@ def surveiller_log(config):
                         print("\nVRChat.exe fermé -> passage en veille.")
                         break
 
-                time.sleep(intervalle)
+                if _attendre(intervalle, stop_event):
+                    break
                 continue
 
             evt = parseur.traiter_ligne(ligne, noms_avatars)
@@ -837,14 +867,146 @@ def rattraper_logs_vrchat(config=None, dossier_logs=None):
     }
 
 
-if __name__ == "__main__":
-    try:
-        while True:
+def _boucle_surveillance(stop_event):
+    while not stop_event.is_set():
+        try:
             config_active = charger_config()
             if config_active["suivre_processus_vrchat"]:
-                attendre_vrchat()
+                attendre_vrchat(stop_event=stop_event)
+                if stop_event.is_set():
+                    break
                 config_active = charger_config()
-            surveiller_log(config_active)
-            time.sleep(config_active["intervalle_scan_sec"])
+            surveiller_log(config_active, stop_event=stop_event)
+            _attendre(config_active["intervalle_scan_sec"], stop_event)
+        except (OSError, TimeoutError, ValueError):
+            _attendre(2.0, stop_event)
+
+
+def _formater_bilan_rattrapage(bilan, textes):
+    logs_scannes = int(bilan.get("logs_scannes", 0) or 0)
+    logs_ignores = int(bilan.get("logs_ignores", 0) or 0)
+    total_ajouts = sum(int(v or 0) for v in (bilan.get("ajouts") or {}).values())
+    if total_ajouts > 0:
+        return textes["scan_ajouts"].format(ajouts=total_ajouts, logs=logs_scannes)
+    if logs_scannes > 0:
+        return textes["scan_aucun_ajout"].format(logs=logs_scannes)
+    if logs_ignores > 0:
+        return textes["scan_a_jour"].format(ignores=logs_ignores)
+    return textes["scan_aucun_log"]
+
+
+def scanner_maintenant(tray=None):
+    """Rattrapage manuel hors cycle des logs VRChat (indépendant du suivi continu automatique)."""
+    from tray_tracker import textes_tray_actuels
+
+    textes = textes_tray_actuels()
+    try:
+        bilan = rattraper_logs_vrchat()
+        if os.path.isdir(os.path.join(DOSSIER_RESSOURCES, "templates")):
+            try:
+                import rewind as _rewind
+
+                _rewind.generer_rewind(afficher_console=False)
+            except (ImportError, OSError, TimeoutError, ValueError):
+                pass
+        msg = _formater_bilan_rattrapage(bilan, textes)
+        print(f"[SCAN] {msg}")
+        if tray is not None:
+            tray.notifier(msg)
+        return bilan
+    except TimeoutError:
+        msg = textes["scan_occupe"]
+        print(f"[SCAN] {msg}")
+        if tray is not None:
+            tray.notifier(msg)
+        return None
+    except (OSError, ValueError):
+        msg = textes["scan_err"]
+        print(f"[SCAN] {msg}")
+        if tray is not None:
+            tray.notifier(msg)
+        return None
+
+
+def executer_tracker(avec_tray=True):
+    _securiser_flux_console()
+    stop_event = threading.Event()
+
+    if not avec_tray or os.name != "nt":
+        try:
+            _boucle_surveillance(stop_event)
+        except KeyboardInterrupt:
+            stop_event.set()
+            print("\nArrêt de la surveillance. Historiques sauvegardés.")
+        return
+
+    from tray_tracker import (
+        IconeTrayTracker,
+        acquerir_mutex_tracker,
+        liberer_mutex_tracker,
+        ouvrir_ou_afficher_ui,
+        textes_tray_actuels,
+    )
+
+    mutex_handle, premier = acquerir_mutex_tracker()
+    if not premier:
+        return
+
+    verrou_scan = threading.Lock()
+    verrou_ui = threading.Lock()
+    tray_ref = [None]
+
+    def _action_afficher():
+        def _ouvrir():
+            if not verrou_ui.acquire(blocking=False):
+                return
+            try:
+                ouvrir_ou_afficher_ui()
+            finally:
+                verrou_ui.release()
+
+        threading.Thread(target=_ouvrir, daemon=True).start()
+
+    def _action_scanner():
+        if not verrou_scan.acquire(blocking=False):
+            if tray_ref[0] is not None:
+                tray_ref[0].notifier(textes_tray_actuels()["scan_deja_en_cours"])
+            return
+
+        def _travail():
+            try:
+                scanner_maintenant(tray=tray_ref[0])
+            finally:
+                verrou_scan.release()
+
+        threading.Thread(target=_travail, daemon=True).start()
+
+    def _action_quitter():
+        stop_event.set()
+
+    worker = threading.Thread(target=_boucle_surveillance, args=(stop_event,), daemon=False)
+    tray = IconeTrayTracker(
+        on_show=_action_afficher,
+        on_scan=_action_scanner,
+        on_quit=_action_quitter,
+        is_scanning=verrou_scan.locked,
+    )
+    tray_ref[0] = tray
+
+    worker.start()
+    try:
+        try:
+            tray.executer()
+        except OSError:
+            while not stop_event.is_set():
+                time.sleep(0.5)
     except KeyboardInterrupt:
-        print("\nArrêt de la surveillance. Historiques sauvegardés.")
+        pass
+    finally:
+        stop_event.set()
+        worker.join(timeout=5.0)
+        liberer_mutex_tracker(mutex_handle)
+
+
+if __name__ == "__main__":
+    executer_tracker(avec_tray="--no-tray" not in sys.argv)

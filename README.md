@@ -13,8 +13,9 @@ VRCRewind parses local VRChat log files to build a private history of avatars, w
 ## Features
 
 - **100% Manual Mode (`Scan logs`)** — Open `VRCRewind_UI.exe` after VRChat sessions without running a background tracker. Recent local logs are caught up automatically on startup, and the toolbar **Scan logs** (`Analyser les logs`) button triggers incremental parsing on demand.
-- **Optional Real-Time Tracker (`VRCRewind_Tracker.exe`)** — For continuous tracking, `VRCRewind_Tracker.exe` monitors the active VRChat log file, idles when `VRChat.exe` is closed, and writes to the same deduplicated JSON history as manual scans.
-- **Dashboard & Interactive Rewind (EN / FR)** — Displays KPI cards, Top-N rankings, estimated duration per avatar/world/player, player rename history (`prev: ...`), period filters, and a step-by-step Rewind view.
+- **Optional Real-Time Tracker (`VRCRewind_Tracker.exe`)** — Runs silently without a console window (`console=False`) with a Windows **System Tray** icon (`tray_tracker.py`, `vrcrewind.ico`). Starts automatic continuous log monitoring immediately on launch, idles when `VRChat.exe` is closed, and shares the same deduplicated JSON history (with inter-process locking) as manual scans. Left/double-click restores or opens the UI; right-click opens a localized FR/EN menu (**Show** / **Afficher**, **Catch up logs** / **Rattraper les logs** for on-demand catch-up with live feedback, **Quit** / **Quitter**).
+- **Dashboard & Interactive Rewind (EN / FR)** — Displays KPI cards, Top-N rankings, estimated duration per avatar/world/player, player rename history (`prev: ...`), period filters, an optional annual unlock window (`12-26` to `01-02` by default), and a 5-tier finale verdict (`storm` / 3 calm tiers with `mode="none"` and no animation / `fireworks`).
+- **PNG Export & Portable Snapshot Sharing (100% Local)** — Renders summary cards or active slides via zero-dependency Canvas 2D with optional player name masking, short filenames (`recap_vrcrewind_{period}.png`, `{slide}_vrcrewind_{period}.png`), default save to the user's **Downloads** folder (controlled fallback to `exports/`), **Choose path…** (`showSaveFilePicker`), and **Open folder**. Also exports sanitized `vrcrewind.snapshot.v1` JSON files readable offline in the local viewer (`rewind_viewer.html`).
 - **Friends Filtering (3 Sources)** — Filter player statistics to friends (`Friends only`) using:
   1. Manual favorites toggled directly on player rows (`noms_amis.json`).
   2. Read-only VRCX SQLite import from `%AppData%\VRCX\VRCX.sqlite3` or a user-selected `.sqlite3` file.
@@ -26,7 +27,7 @@ VRCRewind parses local VRChat log files to build a private history of avatars, w
 
 ### 1. Installation
 
-1. Download `VRCRewind-v1.0.0-win64.zip` from the [GitHub Releases](https://github.com/Zenod-Off/VRCRewind/releases) page.
+1. Download `VRCRewind-v1.0.2-win64.zip` (or the latest release archive) from the [GitHub Releases](https://github.com/Zenod-Off/VRCRewind/releases) page.
 2. Extract all files into a dedicated directory (e.g. `C:\Apps\VRCRewind`).
    Do not run the executables directly from inside the ZIP archive: VRCRewind stores its JSON history, configuration, and generated reports next to the binaries.
 
@@ -48,7 +49,7 @@ VRCRewind parses local VRChat log files to build a private history of avatars, w
 ## Privacy Model (Local-First)
 
 - **Log source:** Reads `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\output_log_*.txt` locally.
-- **Local storage:** History (`historique_*.json`), labels/friends (`noms_*.json`), configuration (`config.json`), and reports (`rewind_rapport.html`, `rewind_interactif.html`, `rewind_rapport.txt`) are written solely to the local application directory.
+- **Local storage:** History (`historique_*.json`), labels/friends (`noms_*.json`), configuration (`config.json`), and reports (`rewind_rapport.html`, `rewind_interactif.html`, `rewind_viewer.html`, `rewind_rapport.txt`) are written solely to the local application directory. PNG exports default to your Downloads folder (with fallback to `exports/`).
 - **No telemetry:** No analytics, crash reporting, or user data uploads.
 - **Read-only VRCX import:** Opens SQLite with `mode=ro` and `PRAGMA query_only = ON` (copying to a temporary read-only file if the database is locked by VRCX).
 - **Network activity (limited to two optional requests):**
@@ -67,6 +68,7 @@ Created automatically next to the executables on first run. Most fields can be e
   "amis_uniquement": false,
   "ouvrir_navigateur": true,
   "check_updates": true,
+  "rewind_force_unlock": false,
   "intervalle_scan_sec": 1.0,
   "suivre_processus_vrchat": true,
   "modules": {
@@ -81,7 +83,10 @@ Created automatically next to the executables on first run. Most fields can be e
   },
   "rewind_interactif": {
     "date_declenchement": "2026-12-31",
-    "debloquer_manuellement": true
+    "debloquer_manuellement": false,
+    "fenetre_active": true,
+    "fenetre_debut": "12-26",
+    "fenetre_fin": "01-02"
   }
 }
 ```
@@ -89,15 +94,16 @@ Created automatically next to the executables on first run. Most fields can be e
 | Key | Description |
 | --- | --- |
 | `langue` | UI language (`"en"` or `"fr"`). |
-| `periode` | Period prefix filter (e.g. `"2026"`, `"2026-12"`, or `null` for all history). |
+| `periode` | Period prefix filter (e.g. `"2026"`, `"2026-12"`, or `null` for full history). |
 | `top_n` | Maximum number of rows per ranking (default `5`). |
-| `amis_uniquement` | Restricts the Players section to entries present in `noms_amis.json`. |
+| `amis_uniquement` | Restricts Players and Interactions sections to entries present in `noms_amis.json`. |
 | `check_updates` | Enables (`true`) or disables (`false`) the passive GitHub Releases check on UI startup. |
+| `rewind_force_unlock` | Forces Rewind access outside the calendar window for testing (default `false`). |
 | `intervalle_scan_sec` | Log polling interval in seconds for `VRCRewind_Tracker.exe` (default `1.0`). |
 | `suivre_processus_vrchat` | Puts `VRCRewind_Tracker.exe` into low-frequency wait mode while `VRChat.exe` is not running. |
 | `modules` | Enables or disables `avatars`, `mondes`, `joueurs`, and `interactions`. |
 | `export` | Controls generation of `rewind_rapport.txt` (`txt`) and HTML files (`html`). |
-| `rewind_interactif` | Configures the target unlock date (`date_declenchement`) and manual unlock (`debloquer_manuellement`). |
+| `rewind_interactif` | Configures the annual Rewind calendar window (`fenetre_active`, `fenetre_debut` `"12-26"`, `fenetre_fin` `"01-02"`). |
 
 ## Building from Source
 

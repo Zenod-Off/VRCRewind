@@ -528,7 +528,9 @@
         }
       }
 
-      const modeFin = raw.finale.mode === 'storm' ? 'storm' : 'fireworks';
+      const modeFin = (raw.finale.mode === 'storm' || raw.finale.mode === 'fireworks' || raw.finale.mode === 'none')
+        ? raw.finale.mode
+        : 'none';
       return {
         schema: 'vrcrewind.snapshot.v1',
         app_version: _strSafe(raw.app_version || '1.0.0', 24),
@@ -658,7 +660,7 @@
       const sIntro = _el('div', 'slide');
       sIntro.appendChild(_el('p', 'eyebrow', 'VRCRewind · ' + snap.period));
       sIntro.appendChild(_el('h2', '', I18N.intro_title));
-      sIntro.appendChild(_el('p', 'sub', I18N.intro_sub.replace('{periode}', snap.period)));
+      sIntro.appendChild(_el('p', 'sub', I18N.intro_sub.replace('{periode}', String(snap.period || '').toLowerCase())));
       const grid = _el('div', 'hero-grid');
       _ajouterHeroBox(
         grid,
@@ -1153,9 +1155,25 @@
       st.className = 'modal-status';
     }
 
+    function _slugPeriodeExport(periode) {
+      const norm = String(periode || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+      if (!norm || norm === 'historique complet' || norm === 'full history' || norm === "tout l'historique" || norm === 'all history') {
+        return 'all';
+      }
+      return norm
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'all';
+    }
+
     function _nomFichierSnapshotPng() {
       const masquer = Boolean(document.getElementById('chkMaskPng').checked);
-      return 'vrcrewind-snapshot' + (masquer ? '-anonyme' : '') + '.png';
+      const periodeSlug = _slugPeriodeExport(snapshotActif && snapshotActif.period);
+      return 'recap_vrcrewind_' + periodeSlug + (masquer ? '_anonyme' : '') + '.png';
     }
 
     function _setBoutonsExportDisabled(disabled) {

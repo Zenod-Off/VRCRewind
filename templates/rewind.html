@@ -809,7 +809,11 @@
       if (!banner || !canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const mode = banner.dataset.mode || 'fireworks';
+      const mode = banner.dataset.mode || 'none';
+      if (mode !== 'fireworks' && mode !== 'storm') {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
       const flashEl = document.getElementById('finaleFlash');
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1022,6 +1026,22 @@
         .replace(/^-+|-+$/g, '')
         .toLowerCase()
         .slice(0, 40) || 'rewind';
+    }
+
+    function _slugPeriodeExport(periode) {
+      const norm = String(periode || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+      if (!norm || norm === 'historique complet' || norm === 'full history' || norm === "tout l'historique" || norm === 'all history') {
+        return 'all';
+      }
+      return _slugFichier(periode);
+    }
+
+    function _slugSlideExport(slideKind) {
+      return _slugFichier(String(slideKind || 'slide').replace(/_/g, '-'));
     }
 
     function _cssVar(nom, defaut) {
@@ -1360,7 +1380,9 @@
       _roundRect(ctx, lx, y, cw, finH, 16);
       ctx.fillStyle = fin.mode === 'storm' ? '#0b0e16' : '#0d111a';
       ctx.fill();
-      ctx.strokeStyle = fin.mode === 'storm' ? 'rgba(148, 163, 184, 0.36)' : 'rgba(155, 196, 255, 0.42)';
+      ctx.strokeStyle = fin.mode === 'storm'
+        ? 'rgba(148, 163, 184, 0.36)'
+        : (fin.mode === 'fireworks' ? 'rgba(155, 196, 255, 0.42)' : border);
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
@@ -1375,7 +1397,7 @@
       ctx.fillText(RW_I18N.card_footer, lx, H - 52);
 
       ctx.textAlign = 'right';
-      ctx.fillText('v' + String(snap.app_version || '1.0.1'), W - lx, H - 52);
+      ctx.fillText('v' + String(snap.app_version || '1.0.2'), W - lx, H - 52);
 
       return canvas;
     }
@@ -1410,7 +1432,7 @@
 
       ctx.font = '500 18px "Segoe UI", Roboto, sans-serif';
       ctx.fillStyle = muted;
-      const introSub = RW_I18N.intro_sub.replace('{periode}', snap.period || '');
+      const introSub = RW_I18N.intro_sub.replace('{periode}', String(snap.period || '').toLowerCase());
       ctx.fillText(_tronquerTexte(ctx, introSub, cw), lx, y + 84);
 
       y += 120;
@@ -1490,7 +1512,9 @@
       _roundRect(ctx, lx, by, cw, bh, 18);
       ctx.fillStyle = fin.mode === 'storm' ? '#0b0e16' : '#0d111a';
       ctx.fill();
-      ctx.strokeStyle = fin.mode === 'storm' ? 'rgba(148, 163, 184, 0.42)' : 'rgba(155, 196, 255, 0.45)';
+      ctx.strokeStyle = fin.mode === 'storm'
+        ? 'rgba(148, 163, 184, 0.42)'
+        : (fin.mode === 'fireworks' ? 'rgba(155, 196, 255, 0.45)' : _cssVar('--border-strong', '#394256'));
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
@@ -1505,7 +1529,7 @@
           ctx.lineTo(rx - 8, ry + 20);
           ctx.stroke();
         }
-      } else {
+      } else if (fin.mode === 'fireworks') {
         const sparks = [
           [lx + 92, by + 56, ice], [lx + 118, by + 40, amber], [lx + 132, by + 76, '#f8fafc'],
           [lx + cw - 96, by + 62, amber], [lx + cw - 124, by + 42, ice], [lx + cw - 76, by + 98, '#7ee787']
@@ -1795,10 +1819,13 @@
 
     function _nomFichierPngCourant() {
       const chk = document.getElementById('chkMaskPng');
-      const suffixeAnon = (chk && chk.checked) ? '-anonyme' : '';
-      const slideKind = (slides[index] && slides[index].dataset.slideKind) || 'intro';
-      const suffixeMode = modeExportPng === 'slide' ? ('-' + _slugFichier(slideKind)) : '';
-      return 'vrcrewind-' + _slugFichier(REWIND_DATA.period) + suffixeMode + suffixeAnon + '.png';
+      const suffixeAnon = (chk && chk.checked) ? '_anonyme' : '';
+      const periodeSlug = _slugPeriodeExport(REWIND_DATA.period);
+      if (modeExportPng === 'slide') {
+        const slideKind = (slides[index] && slides[index].dataset.slideKind) || 'intro';
+        return _slugSlideExport(slideKind) + '_vrcrewind_' + periodeSlug + suffixeAnon + '.png';
+      }
+      return 'recap_vrcrewind_' + periodeSlug + suffixeAnon + '.png';
     }
 
     function _setBoutonsExportDisabled(disabled) {
