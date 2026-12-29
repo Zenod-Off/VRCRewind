@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import tempfile
 import threading
 import webbrowser
@@ -74,6 +75,24 @@ def lancer_check_update_demarrage(config=None, opener=None, timeout=3.0, asynchr
     return True
 
 
+def _securiser_flux_console():
+    """Garantit des flux stdout/stderr UTF-8 sûrs (évite le devnull cp1252 ouvert par pywebview)."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    elif hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(errors="replace")
+        except Exception:
+            pass
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    elif hasattr(sys.stderr, "reconfigure"):
+        try:
+            sys.stderr.reconfigure(errors="replace")
+        except Exception:
+            pass
+
+
 def scanner_logs_locaux(config=None, dossier_logs=None, regenerer=True):
     with VERROU_ECRITURE:
         cfg = config if isinstance(config, dict) else charger_config()
@@ -93,7 +112,7 @@ def scanner_logs_locaux(config=None, dossier_logs=None, regenerer=True):
         logs_ignores = int((bilan or {}).get("logs_ignores", 0) or 0)
         total_ajouts = sum(ajouts.values())
         if regenerer and (total_ajouts > 0 or logs_scannes > 0):
-            generer_rewind()
+            generer_rewind(afficher_console=False)
 
     return {
         "ok": True,
@@ -391,6 +410,32 @@ class RewindHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DOSSIER_SCRIPT, **kwargs)
 
+    def _origine_locale_autorisee(self):
+        origin = str(self.headers.get("Origin") or "").strip()
+        if not origin:
+            return None
+        parsed = urlparse(origin)
+        if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost"):
+            return origin
+        return None
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        origine = self._origine_locale_autorisee()
+        if origine:
+            self.send_header("Access-Control-Allow-Origin", origine)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Vary", "Origin")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _envoyer_json(self, code_http, donnees):
         reponse = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
         self.send_response(code_http)
@@ -398,6 +443,7 @@ class RewindHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(reponse)))
         self.end_headers()
         self.wfile.write(reponse)
+        self.wfile.flush()
 
     def _lire_corps(self, limite=None):
         try:
@@ -475,44 +521,48 @@ class RewindHandler(SimpleHTTPRequestHandler):
             self._envoyer_json(400, {"ok": False, "error": "JSON invalide"})
             return
 
-        with VERROU_ECRITURE:
-            cfg = charger_config()
+        try:
+            with VERROU_ECRITURE:
+                cfg = charger_config()
 
-            if "langue" in payload and payload["langue"]:
-                cfg["langue"] = str(payload["langue"]).strip().lower()
+                if "langue" in payload and payload["langue"]:
+                    cfg["langue"] = str(payload["langue"]).strip().lower()
 
-            if "periode" in payload:
-                p = payload["periode"]
-                cfg["periode"] = None if (p is None or str(p).strip() == "") else str(p).strip()
+                if "periode" in payload:
+                    p = payload["periode"]
+                    cfg["periode"] = None if (p is None or str(p).strip() == "") else str(p).strip()
 
-            if "amis_uniquement" in payload:
-                cfg["amis_uniquement"] = bool(payload["amis_uniquement"])
+                if "amis_uniquement" in payload:
+                    cfg["amis_uniquement"] = bool(payload["amis_uniquement"])
 
-            if "check_updates" in payload:
-                cfg["check_updates"] = bool(payload["check_updates"])
+                if "check_updates" in payload:
+                    cfg["check_updates"] = bool(payload["check_updates"])
 
-            if "top_n" in payload and not isinstance(payload["top_n"], bool):
-                try:
-                    val_top_n = int(payload["top_n"])
-                    if val_top_n > 0:
-                        cfg["top_n"] = val_top_n
-                except (TypeError, ValueError):
-                    pass
+                if "top_n" in payload and not isinstance(payload["top_n"], bool):
+                    try:
+                        val_top_n = int(payload["top_n"])
+                        if val_top_n > 0:
+                            cfg["top_n"] = val_top_n
+                    except (TypeError, ValueError):
+                        pass
 
-            if isinstance(payload.get("modules"), dict):
-                for k in ("avatars", "mondes", "joueurs", "interactions"):
-                    if k in payload["modules"]:
-                        cfg["modules"][k] = bool(payload["modules"][k])
+                if isinstance(payload.get("modules"), dict):
+                    for k in ("avatars", "mondes", "joueurs", "interactions"):
+                        if k in payload["modules"]:
+                            cfg["modules"][k] = bool(payload["modules"][k])
 
-            if isinstance(payload.get("rewind_interactif"), dict):
-                ri = payload["rewind_interactif"]
-                if "debloquer_manuellement" in ri:
-                    cfg["rewind_interactif"]["debloquer_manuellement"] = bool(ri["debloquer_manuellement"])
-                if "date_declenchement" in ri and ri["date_declenchement"]:
-                    cfg["rewind_interactif"]["date_declenchement"] = str(ri["date_declenchement"]).strip()
+                if isinstance(payload.get("rewind_interactif"), dict):
+                    ri = payload["rewind_interactif"]
+                    if "debloquer_manuellement" in ri:
+                        cfg["rewind_interactif"]["debloquer_manuellement"] = bool(ri["debloquer_manuellement"])
+                    if "date_declenchement" in ri and ri["date_declenchement"]:
+                        cfg["rewind_interactif"]["date_declenchement"] = str(ri["date_declenchement"]).strip()
 
-            sauvegarder_json(FICHIER_CONFIG, cfg)
-            generer_rewind()
+                sauvegarder_json(FICHIER_CONFIG, cfg)
+                generer_rewind(afficher_console=False)
+        except Exception as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur génération rapport : {err}"})
+            return
 
         self._envoyer_json(200, {"ok": True, "config": cfg})
 
@@ -539,12 +589,16 @@ class RewindHandler(SimpleHTTPRequestHandler):
             self._envoyer_json(400, {"ok": False, "error": "action invalide"})
             return
 
-        with VERROU_ECRITURE:
-            amis = charger_amis_dict()
-            est_ami_apres = basculer_ami(amis, user_id, username=username, action=action)
-            sauvegarder_json(FICHIER_NOMS_AMIS, amis)
-            generer_rewind()
-            total_amis = len(amis)
+        try:
+            with VERROU_ECRITURE:
+                amis = charger_amis_dict()
+                est_ami_apres = basculer_ami(amis, user_id, username=username, action=action)
+                sauvegarder_json(FICHIER_NOMS_AMIS, amis)
+                generer_rewind(afficher_console=False)
+                total_amis = len(amis)
+        except Exception as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur mise à jour amis : {err}"})
+            return
 
         self._envoyer_json(
             200,
@@ -626,12 +680,16 @@ class RewindHandler(SimpleHTTPRequestHandler):
                     pass
 
         amis_vrcx = extraction["amis"]
-        with VERROU_ECRITURE:
-            amis = charger_amis_dict()
-            stats = fusionner_amis(amis, amis_vrcx)
-            sauvegarder_json(FICHIER_NOMS_AMIS, amis)
-            generer_rewind()
-            total_amis = len(amis)
+        try:
+            with VERROU_ECRITURE:
+                amis = charger_amis_dict()
+                stats = fusionner_amis(amis, amis_vrcx)
+                sauvegarder_json(FICHIER_NOMS_AMIS, amis)
+                generer_rewind(afficher_console=False)
+                total_amis = len(amis)
+        except Exception as err:
+            self._envoyer_json(500, {"ok": False, "error": f"Erreur sauvegarde amis : {err}"})
+            return
 
         self._envoyer_json(
             200,
@@ -652,7 +710,7 @@ class RewindHandler(SimpleHTTPRequestHandler):
             amis = charger_amis_dict()
             stats = fusionner_amis(amis, amis_api)
             sauvegarder_json(FICHIER_NOMS_AMIS, amis)
-            generer_rewind()
+            generer_rewind(afficher_console=False)
             total_amis = len(amis)
         return {
             "ok": True,
@@ -829,6 +887,7 @@ class RewindHandler(SimpleHTTPRequestHandler):
 
 
 def _lancer_fenetre_native(url, titre="VRCRewind"):
+    _securiser_flux_console()
     import webview
 
     webview.create_window(
@@ -843,6 +902,7 @@ def _lancer_fenetre_native(url, titre="VRCRewind"):
 
 
 def demarrer_serveur_ui(fichier_initial="rewind_rapport.html", ouvrir=True, fenetre_native=True):
+    _securiser_flux_console()
     cfg = charger_config()
     try:
         with VERROU_ECRITURE:
@@ -856,7 +916,7 @@ def demarrer_serveur_ui(fichier_initial="rewind_rapport.html", ouvrir=True, fene
     except Exception as err:
         print(f"Rattrapage logs ignoré ({err}).")
 
-    generer_rewind()
+    generer_rewind(afficher_console=False)
     lancer_check_update_demarrage(config=cfg, asynchrone=True)
     serveur = ThreadingHTTPServer(("127.0.0.1", PORT), RewindHandler)
     url = f"http://127.0.0.1:{PORT}/{fichier_initial}"

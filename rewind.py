@@ -2680,6 +2680,19 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
       return (Number(n) === 1 ? sg : pl).replace('{{n}}', String(n));
     }}
 
+    function _rechargerDashboard() {{
+      const base = window.location.pathname || 'rewind_rapport.html';
+      window.location.replace(base + '?_t=' + Date.now());
+    }}
+
+    function _nettoyerUrlCacheBust() {{
+      try {{
+        if (window.location.search && window.location.search.indexOf('_t=') !== -1) {{
+          window.history.replaceState(null, '', window.location.pathname);
+        }}
+      }} catch (_) {{}}
+    }}
+
     async function analyserLogsLocaux() {{
       const btn = document.getElementById('scanLogsBtn');
       const statusEl = document.getElementById('cfgStatus');
@@ -2689,6 +2702,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
       try {{
         const res = await fetch('/api/logs/scan', {{
           method: 'POST',
+          cache: 'no-store',
           headers: {{ 'Content-Type': 'application/json' }},
           body: '{{}}'
         }});
@@ -2723,7 +2737,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
           try {{
             sessionStorage.setItem('vrcrewind_flash_status', msg);
           }} catch (_) {{}}
-          setTimeout(() => window.location.reload(), 250);
+          setTimeout(() => _rechargerDashboard(), 250);
         }}
       }} catch (err) {{
         if (statusEl) statusEl.textContent = 'Erreur (' + err.message + ')';
@@ -2768,12 +2782,14 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
       try {{
         const res = await fetch('/api/config', {{
           method: 'POST',
+          cache: 'no-store',
           headers: {{ 'Content-Type': 'application/json' }},
           body: JSON.stringify(payload)
         }});
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json().catch(() => ({{}}));
+        if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
         statusEl.textContent = '';
-        window.location.reload();
+        _rechargerDashboard();
       }} catch (err) {{
         statusEl.textContent = 'Erreur (' + err.message + ')';
       }}
@@ -2813,7 +2829,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
           .replace('{{n}}', String(data.total_amis));
         const chkAmis = document.getElementById('cfgAmisUniquement');
         if (chkAmis && chkAmis.checked) {{
-          setTimeout(() => window.location.reload(), 200);
+          setTimeout(() => _rechargerDashboard(), 200);
         }}
       }} catch (err) {{
         statusEl.textContent = 'Erreur (' + err.message + ')';
@@ -2854,7 +2870,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
           .replace('{{total}}', String(data.total_amis));
         statusEl.textContent = msg;
         _majStatusAmisModal(msg, 'ok');
-        setTimeout(() => window.location.reload(), 350);
+        setTimeout(() => _rechargerDashboard(), 350);
       }} catch (err) {{
         const msgErr = 'Erreur (' + err.message + ')';
         statusEl.textContent = msgErr;
@@ -2882,7 +2898,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
           .replace('{{total}}', String(data.total_amis));
         statusEl.textContent = msg;
         _majStatusAmisModal(msg, 'ok');
-        setTimeout(() => window.location.reload(), 350);
+        setTimeout(() => _rechargerDashboard(), 350);
       }} catch (err) {{
         const msgErr = 'Erreur (' + err.message + ')';
         statusEl.textContent = msgErr;
@@ -3012,7 +3028,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
         setTimeout(() => {{
           _resetChampsModal();
           document.getElementById('vrcSyncModal').classList.add('hidden');
-          window.location.reload();
+          _rechargerDashboard();
         }}, 450);
       }} catch (err) {{
         _majStatusModal(err.message || String(err), 'err');
@@ -3114,6 +3130,7 @@ def construire_html_visuel(titre_periode, data_avtr, data_mondes, data_joueurs, 
       }}
     }});
 
+    _nettoyerUrlCacheBust();
     _restaurerFlashStatus();
     chargerEtatSteamvr();
     chargerEtatMiseAJour();
@@ -4221,7 +4238,24 @@ def analyser_interactions(hist_inter, noms_joueurs, noms_amis, catalogue=None, l
         "verdict_rare": verdict_rare,
     }
 
-def generer_rewind():
+def _imprimer_sur(texte):
+    sortie = sys.stdout
+    if sortie is None:
+        return
+    try:
+        print(texte)
+    except UnicodeEncodeError:
+        enc = getattr(sortie, "encoding", None) or "utf-8"
+        try:
+            sortie.write(str(texte).encode(enc, errors="replace").decode(enc, errors="replace") + "\n")
+            sortie.flush()
+        except OSError:
+            pass
+    except OSError:
+        pass
+
+
+def generer_rewind(afficher_console=True):
     config = charger_config()
     catalogue = charger_langues()
     langue = config["langue"]
@@ -4296,7 +4330,8 @@ def generer_rewind():
         sauvegarder_json(FICHIER_NOMS_AMIS, noms_amis)
 
     texte_brut = construire_texte_brut(titre_complet, data_avtr, data_mondes, data_joueurs, catalogue, langue, data_inter=data_inter)
-    print(texte_brut.rstrip())
+    if afficher_console:
+        _imprimer_sur(texte_brut.rstrip())
 
     if exp["txt"]:
         with open(FICHIER_RAPPORT_TXT, "w", encoding="utf-8") as f:
