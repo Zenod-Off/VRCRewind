@@ -10,7 +10,6 @@ from collections import Counter
 from urllib.parse import quote
 
 from storage import (
-    DOSSIER_SCRIPT,
     DOSSIER_RESSOURCES,
     FICHIER_CONFIG,
     FICHIER_LANGUES,
@@ -28,19 +27,14 @@ from storage import (
     FICHIER_RAPPORT_HTML,
     FICHIER_REWIND_INTERACTIF,
     FICHIER_REWIND_VIEWER,
-    REWIND_FENETRE_ACTIVE_DEFAUT,
-    REWIND_FENETRE_DEBUT_DEFAUT,
-    REWIND_FENETRE_FIN_DEFAUT,
-    REWIND_FORCE_UNLOCK_DEFAUT,
     charger_json,
     sauvegarder_json,
     ecrire_texte_atomique,
     evaluer_fenetre_rewind,
     normaliser_config_rewind,
-    normaliser_mm_dd,
 )
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 GITHUB_REPO = "Zenod-Off/VRCRewind"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_USER_AGENT = f"VRCRewind/{APP_VERSION} (https://github.com/{GITHUB_REPO})"
@@ -356,7 +350,6 @@ LANGUES_DEFAUT = {
         "rewind_export_saved_path": "PNG enregistré : {path}",
         "rewind_export_browser_started": "Téléchargement lancé par le navigateur ({name})",
         "rewind_export_failed": "Échec de l'export PNG : {error}",
-        "rewind_export_downloaded": "Image PNG téléchargée",
         "rewind_masked_player": "Joueur #{n}",
         "rewind_card_footer": "VRCRewind · Généré localement",
         "rewind_card_shared_badge": "Snapshot partagé",
@@ -674,7 +667,6 @@ LANGUES_DEFAUT = {
         "rewind_export_saved_path": "PNG saved: {path}",
         "rewind_export_browser_started": "Download started by browser ({name})",
         "rewind_export_failed": "PNG export failed: {error}",
-        "rewind_export_downloaded": "PNG image downloaded",
         "rewind_masked_player": "Player #{n}",
         "rewind_card_footer": "VRCRewind · Generated locally",
         "rewind_card_shared_badge": "Shared snapshot",
@@ -846,10 +838,6 @@ def charger_config():
     exp = cfg.get("export", {})
     if not isinstance(exp, dict):
         exp = {}
-
-    rw_cfg = cfg.get("rewind_interactif", {})
-    if not isinstance(rw_cfg, dict):
-        rw_cfg = {}
 
     periode = cfg.get("periode", None)
     if periode is not None and not str(periode).strip():
@@ -2361,11 +2349,8 @@ def valider_snapshot_rewind(data):
     return True
 
 
-def construire_lecteur_snapshot(catalogue, langue):
-    def esc(cle, quote=False, **kw):
-        return html.escape(tr(catalogue, langue, cle, **kw), quote=quote)
-
-    viewer_i18n = {
+def _construire_i18n_rewind_commun(catalogue, langue):
+    return {
         "slide_of": tr(catalogue, langue, "rewind_slide_of", cur="{cur}", total="{total}"),
         "btn_next": tr(catalogue, langue, "rewind_btn_next"),
         "btn_finish": tr(catalogue, langue, "rewind_btn_finish"),
@@ -2405,7 +2390,6 @@ def construire_lecteur_snapshot(catalogue, langue):
         "rewind_player_time_eyebrow": tr(catalogue, langue, "rewind_player_time_eyebrow"),
         "rewind_player_time_title": tr(catalogue, langue, "rewind_player_time_title"),
         "top_inter_actions": tr(catalogue, langue, "top_inter_actions"),
-        "verdict_rare_badge": tr(catalogue, langue, "verdict_rare_badge"),
         "masked_player": tr(catalogue, langue, "rewind_masked_player", n="{n}"),
         "export_ready": tr(catalogue, langue, "rewind_export_ready", w="{w}", h="{h}"),
         "export_saving": tr(catalogue, langue, "rewind_export_saving"),
@@ -2413,14 +2397,23 @@ def construire_lecteur_snapshot(catalogue, langue):
         "export_browser_started": tr(catalogue, langue, "rewind_export_browser_started", name="{name}"),
         "export_failed": tr(catalogue, langue, "rewind_export_failed", error="{error}"),
         "export_open_folder_err": tr(catalogue, langue, "rewind_export_open_folder_err", error="{error}"),
-        "export_downloaded": tr(catalogue, langue, "rewind_export_downloaded"),
         "card_footer": tr(catalogue, langue, "rewind_card_footer"),
-        "card_shared_badge": tr(catalogue, langue, "rewind_card_shared_badge"),
         "card_top_avatars": tr(catalogue, langue, "rewind_card_top_avatars"),
         "card_top_worlds": tr(catalogue, langue, "rewind_card_top_worlds"),
         "card_top_players": tr(catalogue, langue, "rewind_card_top_players"),
         "card_top_interactions": tr(catalogue, langue, "rewind_card_top_interactions"),
         "anonymized_badge": tr(catalogue, langue, "viewer_anonymized_badge"),
+    }
+
+
+def construire_lecteur_snapshot(catalogue, langue):
+    def esc(cle, quote=False, **kw):
+        return html.escape(tr(catalogue, langue, cle, **kw), quote=quote)
+
+    viewer_i18n = {
+        **_construire_i18n_rewind_commun(catalogue, langue),
+        "verdict_rare_badge": tr(catalogue, langue, "verdict_rare_badge"),
+        "card_shared_badge": tr(catalogue, langue, "rewind_card_shared_badge"),
         "invalid_snapshot": tr(catalogue, langue, "viewer_invalid_snapshot"),
         "file_too_large": tr(catalogue, langue, "viewer_file_too_large"),
         "source_fragment": tr(catalogue, langue, "viewer_source_fragment"),
@@ -2655,63 +2648,9 @@ def construire_rewind_interactif(titre_periode, data_avtr, data_mondes, data_jou
     )
 
     rw_i18n = {
-        "slide_of": tr(catalogue, langue, "rewind_slide_of", cur="{cur}", total="{total}"),
-        "btn_next": tr(catalogue, langue, "rewind_btn_next"),
-        "btn_finish": tr(catalogue, langue, "rewind_btn_finish"),
-        "end_eyebrow": tr(catalogue, langue, "rewind_end_eyebrow"),
-        "end_title": tr(catalogue, langue, "rewind_end_title"),
-        "end_sub": tr(catalogue, langue, "rewind_end_sub", avatars="{avatars}", mondes="{mondes}", joueurs="{joueurs}"),
-        "intro_title": tr(catalogue, langue, "rewind_intro_title"),
-        "intro_sub": tr(catalogue, langue, "rewind_intro_sub", periode="{periode}", date_loc="", date_cible=""),
-        "disabled": tr(catalogue, langue, "disabled"),
-        "kpi_avatars_label": tr(catalogue, langue, "kpi_avatars_label"),
-        "kpi_mondes_label": tr(catalogue, langue, "kpi_mondes_label"),
-        "kpi_joueurs_label": tr(catalogue, langue, "kpi_joueurs_label"),
-        "kpi_interactions_label": tr(catalogue, langue, "kpi_interactions_label"),
-        "kpi_swaps_sg": tr(catalogue, langue, "kpi_swaps_sg", n="{n}"),
-        "kpi_swaps_pl": tr(catalogue, langue, "kpi_swaps_pl", n="{n}"),
-        "kpi_visits_sg": tr(catalogue, langue, "kpi_visits_sg", n="{n}"),
-        "kpi_visits_pl": tr(catalogue, langue, "kpi_visits_pl", n="{n}"),
-        "kpi_encounters_sg": tr(catalogue, langue, "kpi_encounters_sg", n="{n}"),
-        "kpi_encounters_pl": tr(catalogue, langue, "kpi_encounters_pl", n="{n}"),
-        "kpi_targets_sg": tr(catalogue, langue, "kpi_targets_sg", n="{n}"),
-        "kpi_targets_pl": tr(catalogue, langue, "kpi_targets_pl", n="{n}"),
-        "sec_avatars": tr(catalogue, langue, "sec_avatars"),
-        "sec_joueurs": tr(catalogue, langue, "sec_joueurs"),
-        "sec_interactions": tr(catalogue, langue, "sec_interactions"),
-        "top_avatar_act": tr(catalogue, langue, "top_avatar_act"),
-        "rewind_avtr_swaps_label": tr(catalogue, langue, "rewind_avtr_swaps_label"),
-        "rewind_avtr_uniques_badge": tr(catalogue, langue, "rewind_avtr_uniques_badge", n="{n}"),
-        "rewind_avtr_time_eyebrow": tr(catalogue, langue, "rewind_avtr_time_eyebrow"),
-        "rewind_avtr_time_title": tr(catalogue, langue, "rewind_avtr_time_title"),
-        "rewind_worlds_discovered_eyebrow": tr(catalogue, langue, "rewind_worlds_discovered_eyebrow"),
-        "rewind_worlds_discovered_title": tr(catalogue, langue, "rewind_worlds_discovered_title"),
-        "rewind_worlds_discovered_label": tr(catalogue, langue, "rewind_worlds_discovered_label"),
-        "rewind_worlds_visits_label": tr(catalogue, langue, "rewind_worlds_visits_label"),
-        "rewind_map_time_eyebrow": tr(catalogue, langue, "rewind_map_time_eyebrow"),
-        "rewind_map_time_title": tr(catalogue, langue, "rewind_map_time_title"),
-        "top_player_joins": tr(catalogue, langue, "top_player_joins"),
-        "rewind_player_time_eyebrow": tr(catalogue, langue, "rewind_player_time_eyebrow"),
-        "rewind_player_time_title": tr(catalogue, langue, "rewind_player_time_title"),
-        "top_inter_actions": tr(catalogue, langue, "top_inter_actions"),
-        "verdict_rare_badge": tr(catalogue, langue, "verdict_rare_badge"),
-        "masked_player": tr(catalogue, langue, "rewind_masked_player", n="{n}"),
-        "export_ready": tr(catalogue, langue, "rewind_export_ready", w="{w}", h="{h}"),
+        **_construire_i18n_rewind_commun(catalogue, langue),
         "export_slide_ready": tr(catalogue, langue, "rewind_export_slide_ready", label="{label}", w="{w}", h="{h}"),
         "export_slide_fallback": tr(catalogue, langue, "rewind_export_slide_fallback", w="{w}", h="{h}"),
-        "export_saving": tr(catalogue, langue, "rewind_export_saving"),
-        "export_saved_path": tr(catalogue, langue, "rewind_export_saved_path", path="{path}"),
-        "export_browser_started": tr(catalogue, langue, "rewind_export_browser_started", name="{name}"),
-        "export_failed": tr(catalogue, langue, "rewind_export_failed", error="{error}"),
-        "export_open_folder_err": tr(catalogue, langue, "rewind_export_open_folder_err", error="{error}"),
-        "export_downloaded": tr(catalogue, langue, "rewind_export_downloaded"),
-        "card_footer": tr(catalogue, langue, "rewind_card_footer"),
-        "card_shared_badge": tr(catalogue, langue, "rewind_card_shared_badge"),
-        "card_top_avatars": tr(catalogue, langue, "rewind_card_top_avatars"),
-        "card_top_worlds": tr(catalogue, langue, "rewind_card_top_worlds"),
-        "card_top_players": tr(catalogue, langue, "rewind_card_top_players"),
-        "card_top_interactions": tr(catalogue, langue, "rewind_card_top_interactions"),
-        "anonymized_badge": tr(catalogue, langue, "viewer_anonymized_badge"),
         "share_json_ok": tr(catalogue, langue, "rewind_share_json_ok"),
         "share_link_ok": tr(catalogue, langue, "rewind_share_link_ok"),
         "share_link_too_long": tr(catalogue, langue, "rewind_share_link_too_long"),
@@ -2957,7 +2896,6 @@ def generer_rewind(afficher_console=True):
         ecrire_texte_atomique(FICHIER_REWIND_INTERACTIF, page_rewind)
         ecrire_texte_atomique(FICHIER_REWIND_VIEWER, construire_lecteur_snapshot(catalogue, langue))
 
-    if exp["html"]:
         nb_amis = len(noms_amis) if isinstance(noms_amis, (dict, list)) else 0
         page_html = construire_html_visuel(
             titre_periode,

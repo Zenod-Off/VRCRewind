@@ -1210,6 +1210,32 @@
       return blocs;
     }
 
+    function _construireKpisCanvas(snap) {
+      const s = snap.summary || {};
+      return [
+        {
+          label: RW_I18N.kpi_avatars_label,
+          num: (s.avatars && s.avatars.enabled) ? String(s.avatars.unique || 0) : '—',
+          sub: (s.avatars && s.avatars.enabled) ? _pluriel(s.avatars.swaps || 0, RW_I18N.kpi_swaps_sg, RW_I18N.kpi_swaps_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_mondes_label,
+          num: (s.worlds && s.worlds.enabled) ? String(s.worlds.unique || 0) : '—',
+          sub: (s.worlds && s.worlds.enabled) ? _pluriel(s.worlds.visits || 0, RW_I18N.kpi_visits_sg, RW_I18N.kpi_visits_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_joueurs_label,
+          num: (s.players && s.players.enabled) ? String(s.players.unique || 0) : '—',
+          sub: (s.players && s.players.enabled) ? _pluriel(s.players.encounters || 0, RW_I18N.kpi_encounters_sg, RW_I18N.kpi_encounters_pl) : RW_I18N.disabled
+        },
+        {
+          label: RW_I18N.kpi_interactions_label,
+          num: (s.interactions && s.interactions.enabled) ? String(s.interactions.total || 0) : '—',
+          sub: (s.interactions && s.interactions.enabled) ? _pluriel(s.interactions.targets || 0, RW_I18N.kpi_targets_sg, RW_I18N.kpi_targets_pl) : RW_I18N.disabled
+        }
+      ];
+    }
+
     function dessinerCarteRecapCanvas(snap) {
       const W = 1200;
       const blocs = _construireBlocsRecap(snap);
@@ -1264,29 +1290,7 @@
       });
 
       y += 88;
-      const s = snap.summary || {};
-      const kpis = [
-        {
-          label: RW_I18N.kpi_avatars_label,
-          num: (s.avatars && s.avatars.enabled) ? String(s.avatars.unique || 0) : '—',
-          sub: (s.avatars && s.avatars.enabled) ? _pluriel(s.avatars.swaps || 0, RW_I18N.kpi_swaps_sg, RW_I18N.kpi_swaps_pl) : RW_I18N.disabled
-        },
-        {
-          label: RW_I18N.kpi_mondes_label,
-          num: (s.worlds && s.worlds.enabled) ? String(s.worlds.unique || 0) : '—',
-          sub: (s.worlds && s.worlds.enabled) ? _pluriel(s.worlds.visits || 0, RW_I18N.kpi_visits_sg, RW_I18N.kpi_visits_pl) : RW_I18N.disabled
-        },
-        {
-          label: RW_I18N.kpi_joueurs_label,
-          num: (s.players && s.players.enabled) ? String(s.players.unique || 0) : '—',
-          sub: (s.players && s.players.enabled) ? _pluriel(s.players.encounters || 0, RW_I18N.kpi_encounters_sg, RW_I18N.kpi_encounters_pl) : RW_I18N.disabled
-        },
-        {
-          label: RW_I18N.kpi_interactions_label,
-          num: (s.interactions && s.interactions.enabled) ? String(s.interactions.total || 0) : '—',
-          sub: (s.interactions && s.interactions.enabled) ? _pluriel(s.interactions.targets || 0, RW_I18N.kpi_targets_sg, RW_I18N.kpi_targets_pl) : RW_I18N.disabled
-        }
-      ];
+      const kpis = _construireKpisCanvas(snap);
 
       const kpiGap = 16;
       const kpiW = (cw - kpiGap * 3) / 4;
@@ -1371,7 +1375,7 @@
       ctx.fillText(RW_I18N.card_footer, lx, H - 52);
 
       ctx.textAlign = 'right';
-      ctx.fillText('v' + String(snap.app_version || '1.0.0'), W - lx, H - 52);
+      ctx.fillText('v' + String(snap.app_version || '1.0.1'), W - lx, H - 52);
 
       return canvas;
     }
@@ -1410,29 +1414,7 @@
       ctx.fillText(_tronquerTexte(ctx, introSub, cw), lx, y + 84);
 
       y += 120;
-      const s = snap.summary || {};
-      const kpis = [
-        {
-          label: RW_I18N.kpi_avatars_label,
-          num: (s.avatars && s.avatars.enabled) ? String(s.avatars.unique || 0) : '—',
-          sub: (s.avatars && s.avatars.enabled) ? _pluriel(s.avatars.swaps || 0, RW_I18N.kpi_swaps_sg, RW_I18N.kpi_swaps_pl) : RW_I18N.disabled
-        },
-        {
-          label: RW_I18N.kpi_mondes_label,
-          num: (s.worlds && s.worlds.enabled) ? String(s.worlds.unique || 0) : '—',
-          sub: (s.worlds && s.worlds.enabled) ? _pluriel(s.worlds.visits || 0, RW_I18N.kpi_visits_sg, RW_I18N.kpi_visits_pl) : RW_I18N.disabled
-        },
-        {
-          label: RW_I18N.kpi_joueurs_label,
-          num: (s.players && s.players.enabled) ? String(s.players.unique || 0) : '—',
-          sub: (s.players && s.players.enabled) ? _pluriel(s.players.encounters || 0, RW_I18N.kpi_encounters_sg, RW_I18N.kpi_encounters_pl) : RW_I18N.disabled
-        },
-        {
-          label: RW_I18N.kpi_interactions_label,
-          num: (s.interactions && s.interactions.enabled) ? String(s.interactions.total || 0) : '—',
-          sub: (s.interactions && s.interactions.enabled) ? _pluriel(s.interactions.targets || 0, RW_I18N.kpi_targets_sg, RW_I18N.kpi_targets_pl) : RW_I18N.disabled
-        }
-      ];
+      const kpis = _construireKpisCanvas(snap);
 
       const gap = 18;
       const boxW = (cw - gap) / 2;

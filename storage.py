@@ -65,20 +65,20 @@ def _remplacer_atomiquement(chemin_tmp, chemin_cible):
     raise derniere_err
 
 
-def ecrire_texte_atomique(chemin, contenu):
+def _ecrire_atomique(chemin, contenu, binaire=False):
     chemin_abs = os.path.abspath(chemin)
     dossier = os.path.dirname(chemin_abs) or "."
     os.makedirs(dossier, exist_ok=True)
     prefixe = f".{os.path.basename(chemin_abs)}."
+    kwargs = {"mode": "wb"} if binaire else {"mode": "w", "encoding": "utf-8"}
     chemin_tmp = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
             dir=dossier,
             prefix=prefixe,
             suffix=".tmp",
             delete=False,
+            **kwargs,
         ) as f:
             chemin_tmp = f.name
             f.write(contenu)
@@ -94,32 +94,12 @@ def ecrire_texte_atomique(chemin, contenu):
                 pass
 
 
+def ecrire_texte_atomique(chemin, contenu):
+    _ecrire_atomique(chemin, contenu, binaire=False)
+
+
 def ecrire_octets_atomique(chemin, contenu_octets):
-    chemin_abs = os.path.abspath(chemin)
-    dossier = os.path.dirname(chemin_abs) or "."
-    os.makedirs(dossier, exist_ok=True)
-    prefixe = f".{os.path.basename(chemin_abs)}."
-    chemin_tmp = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=dossier,
-            prefix=prefixe,
-            suffix=".tmp",
-            delete=False,
-        ) as f:
-            chemin_tmp = f.name
-            f.write(contenu_octets)
-            f.flush()
-            os.fsync(f.fileno())
-        _remplacer_atomiquement(chemin_tmp, chemin_abs)
-        chemin_tmp = None
-    finally:
-        if chemin_tmp and os.path.exists(chemin_tmp):
-            try:
-                os.remove(chemin_tmp)
-            except OSError:
-                pass
+    _ecrire_atomique(chemin, contenu_octets, binaire=True)
 
 
 def charger_json(chemin, valeur_par_defaut):
@@ -227,7 +207,6 @@ def _dossier_telechargements_windows():
     ptr = ctypes.c_void_p()
     try:
         shell32 = ctypes.windll.shell32
-        ole32 = ctypes.windll.ole32
         hr = shell32.SHGetKnownFolderPath(ctypes.byref(guid_downloads), 0, None, ctypes.byref(ptr))
         if hr == 0 and ptr.value:
             chemin = ctypes.wstring_at(ptr.value).strip()

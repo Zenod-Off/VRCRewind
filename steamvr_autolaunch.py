@@ -213,27 +213,13 @@ def _resoudre_chemins_app(dossier_app=None, exe_path=None, chemins_openvr=None):
 
 
 def _verifier_manifest_pointe_vers_exe(manifest_path, exe_path):
-    if not os.path.isfile(manifest_path):
-        return False
-    apps = _lire_json_dict(manifest_path).get("applications")
-    if not isinstance(apps, list):
-        return False
-    exe_norm = _norm_chemin(exe_path)
-    dossier_m = os.path.dirname(os.path.abspath(manifest_path))
-    for app in apps:
-        if not isinstance(app, dict) or str(app.get("app_key") or "").strip().lower() != APP_KEY:
-            continue
-        bin_win = str(app.get("binary_path_windows") or "").strip()
-        if not bin_win:
-            return False
-        cible = bin_win if os.path.isabs(bin_win) else os.path.join(dossier_m, bin_win)
-        return _norm_chemin(cible) == exe_norm and os.path.isfile(cible)
-    return False
+    cible = _extraire_exe_depuis_manifest(manifest_path)
+    return bool(cible and _norm_chemin(cible) == _norm_chemin(exe_path))
 
 
 def verifier_autolaunch(dossier_app=None, exe_path=None, vrpathreg_exe=None, fichier_vrpath=None):
     chemins = detecter_chemins_openvr(vrpathreg_exe=vrpathreg_exe, fichier_vrpath=fichier_vrpath)
-    dossier_abs, exe_abs, manifest_abs = _resoudre_chemins_app(
+    _, exe_abs, manifest_abs = _resoudre_chemins_app(
         dossier_app=dossier_app, exe_path=exe_path, chemins_openvr=chemins
     )
 
