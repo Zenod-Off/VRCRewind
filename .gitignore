@@ -1,0 +1,39 @@
+# --- Données personnelles et rapports générés ---
+config.json
+langues.json
+noms_*.json
+tags_avatars.json
+historique_*.json
+vrcrewind.vrmanifest
+rewind_rapport.html
+rewind_interactif.html
+*.txt
+!LISEZMOI.txt
+!requirements.txt
+
+# --- Scripts de dev/test locaux et anciens dossiers bêta ---
+test_logs.py
+extract_local.py
+inspect_*.py
+TestBeta/
+*.rar
+
+# --- Builds PyInstaller (à uploader dans Releases, pas dans le repo) ---
+build/
+dist/
+*.exe
+*.zip
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# --- IDE / Système ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
